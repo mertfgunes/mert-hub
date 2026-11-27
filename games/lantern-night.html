@@ -52,6 +52,11 @@ button{font:inherit;color:inherit}
 .lv.next{border:2px solid var(--warm);color:var(--ink)}
 .lv.hard::after{content:attr(data-hard);position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);font-size:10px;font-weight:700;letter-spacing:.04em;background:#9a5a4c;color:#fff;border-radius:5px;padding:1px 5px}
 .lv:disabled{opacity:.3;cursor:default}
+.endless{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;max-width:420px;margin:16px auto 0;min-height:64px;padding:10px 18px;border-radius:16px;border:1px solid rgba(236,208,143,.5);background:rgba(236,208,143,.08);cursor:pointer;text-align:left}
+.endless b{font-family:var(--display);font-size:21px;font-weight:600}
+.endless small{display:block;font-size:14px;color:var(--dim);margin-top:2px}
+.endless span{font-family:var(--display);font-size:17px;color:var(--warm);white-space:nowrap}
+.stone{display:grid;place-items:center;font-family:var(--display);font-size:calc(var(--L)*.3);color:#1d2030}
 
 /* ---- game ---- */
 #game{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:10px max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px))}
@@ -131,6 +136,7 @@ header{width:100%;max-width:520px;display:flex;align-items:center;justify-conten
   <button id="langBtn" class="lang"></button>
   <h1 id="title">Lantern Night</h1>
   <p id="skyCount"></p>
+  <div id="endlessWrap"></div>
   <div id="chapters"></div>
 </section>
 <section id="game" class="screen" hidden>
@@ -241,6 +247,31 @@ function deal(spec, rand) {
   }
   return seq;
 }
+
+// ---------- endless mode ----------
+// No lantern limit; the ring filling up ends the game. Stones drop onto empty hooks every few moves
+// and crumble by themselves after a while. More colours and more stones as the score grows.
+const ENDLESS_RAMP = 3000; // score at which stones come fastest
+const endlessColors = score => 4 + (score >= 600) + (score >= 2000);
+const popScore = (n, combo) => (n >= 5 ? 150 + 50 * (n - 5) : n === 4 ? 80 : 30) * combo;
+const STONE_BREAK = 20;
+function endlessStart(rand) {
+  const R = Array(N).fill(null), life = Array(N).fill(0);
+  return { R, life, nextStone: 6, score: 0, streak: 0, cur: Math.floor(rand() * 4), nxt: Math.floor(rand() * 4) };
+}
+// After each move: stones age (and crumble at 0); every few moves a new stone drops on an empty hook.
+function endlessTick(E, rand) {
+  const R = E.R.slice(), life = E.life.slice(), crumbled = [];
+  for (let k = 0; k < N; k++) if (R[k] === STONE && --life[k] <= 0) { R[k] = null; life[k] = 0; crumbled.push(k); }
+  const d = Math.min(1, E.score / ENDLESS_RAMP);
+  let nextStone = E.nextStone - 1, added = -1;
+  if (nextStone <= 0) {
+    const empty = R.map((v, k) => (v === null ? k : -1)).filter(k => k >= 0);
+    if (empty.length >= 4) { added = empty[Math.floor(rand() * empty.length)]; R[added] = STONE; life[added] = Math.round(10 + 6 * d); }
+    nextStone = Math.round(8 - 4 * d) + Math.floor(rand() * 3);
+  }
+  return { R, life, nextStone, added, crumbled };
+}
 /*END RULES*/
 
 if (location.hash === "#test") {
@@ -260,6 +291,17 @@ if (location.hash === "#test") {
   for (let n = 1; n <= LEVELS; n++) { const s = levelSpec(n); ok(s.budget > 0 && s.R.filter(v => v === STONE).length === s.stones && s.R.includes(null), "level " + n); }
   ok(JSON.stringify(levelSpec(7).R) === JSON.stringify(levelSpec(7).R), "levels are the same every time");
   for (const n of [1, 4, 15, 30, 60]) { const sp = levelSpec(n), q = deal(sp, mulberry32(n)); ok(q.length === sp.budget + 1 && playSeq(sp, q, careful), "dealt level " + n + " is winnable"); }
+  // endless mode
+  ok(popScore(3, 1) === 30 && popScore(4, 2) === 160 && popScore(6, 1) === 200, "bigger pops score more");
+  ok(endlessColors(0) === 4 && endlessColors(600) === 5 && endlessColors(5000) === 6, "endless colours grow");
+  let en = { R: Array(N).fill(null), life: Array(N).fill(0), nextStone: 1, score: 0 };
+  let t = endlessTick(en, () => 0);
+  ok(t.added === 0 && t.R[0] === STONE && t.life[0] === 10 && t.nextStone >= 8, "a stone drops when its time comes");
+  en = { ...en, R: t.R, life: t.life, nextStone: 99 };
+  for (let k = 0; k < 9; k++) { t = endlessTick(en, () => 0); en = { ...en, R: t.R, life: t.life }; }
+  ok(en.R[0] === STONE && endlessTick(en, () => 0).crumbled.join() === "0", "a stone crumbles when its count runs out");
+  R = Array(N).fill(STONE); R[0] = null; R[1] = null; R[2] = null;
+  ok(endlessTick({ R, life: Array(N).fill(50), nextStone: 1, score: 0 }, () => 0).added === -1, "no new stone when fewer than 4 hooks are free");
   document.title = "TESTS PASSED";
 }
 
@@ -271,7 +313,7 @@ const store = {
 let P = store.get("ln2-progress", null);
 if (!P || !(P.level >= 1) || !Array.isArray(P.sky)) P = { level: 1, sky: [] };
 let A = store.get("ln2-attempt", null), soundOn = store.get("ln-sound", true);
-let spec = null, busy = false;
+let spec = null, busy = false, endlessBest = store.get("ln-endless-best", 0);
 const saveP = () => store.set("ln2-progress", P), saveA = () => store.set("ln2-attempt", A);
 
 // ---------- look ----------
@@ -315,6 +357,11 @@ const STR = {
     tryAgain: "Try again",
     leaveQ: "Leave this level?", leaveNote: "Your progress in this level will be lost.", keepPlaying: "Keep playing", leave: "Leave",
     sound: "Sound", ringAria: "Lantern ring, like a clock face",
+    endless: "Endless night", endlessCaps: "ENDLESS NIGHT", endlessSub: "No lantern limit. How long can you last?", bestShort: n => `Best ${n}`,
+    endlessIntro: "No lantern limit: the night ends when the ring is full. Stones drop onto the ring now and then, and crumble away after the number of moves shown on them. Pop 4 or 5 in a row for big points, and pop on back-to-back moves for a combo.",
+    pop: n => (n >= 5 ? "Quintuple!" : n === 4 ? "Quadruple!" : "Lovely!"), stoneFell: "A stone fell\non the ring",
+    yourScore: n => `Your score: ${n}`, newBest: "★ New best score! ★", bestIs: n => `Best: ${n}`, bestCombo: n => `Best combo this game: ×${n}`, playAgain: "Play again",
+    stoneLife: n => `stone, crumbles in ${n} moves`,
     slotAria: (h, what) => `${h} o'clock: ${what}`, emptyAria: "empty, tap to hang lantern", stoneAria: "stone", lanternAria: c => `${STR.en.colours[c]} lantern`,
     goalsAria: (a, g, sl) => `Stars ${a} of ${g}` + (sl === null ? "" : `, stones left ${sl}`),
   },
@@ -351,6 +398,11 @@ const STR = {
     tryAgain: "Tekrar dene",
     leaveQ: "Seviyeden çıkılsın mı?", leaveNote: "Bu seviyedeki ilerlemen kaybolacak.", keepPlaying: "Oynamaya devam", leave: "Çık",
     sound: "Ses", ringAria: "Saat kadranı gibi fener halkası",
+    endless: "Sonsuz gece", endlessCaps: "SONSUZ GECE", endlessSub: "Fener sınırı yok. Ne kadar dayanabilirsin?", bestShort: n => `En iyi ${n}`,
+    endlessIntro: "Fener sınırı yok: halka dolunca gece biter. Arada bir halkaya taş düşer; üstünde yazan hamle sayısı dolunca kendiliğinden ufalanır. Büyük puan için 4 ya da 5 feneri yan yana getir; arka arkaya patlatırsan kombo yaparsın.",
+    pop: n => (n >= 5 ? "Beşli!" : n === 4 ? "Dörtlü!" : "Güzel!"), stoneFell: "Halkaya\nbir taş düştü",
+    yourScore: n => `Puanın: ${n}`, newBest: "★ Yeni rekor! ★", bestIs: n => `En iyi: ${n}`, bestCombo: n => `Bu gecenin en iyi kombosu: ×${n}`, playAgain: "Tekrar oyna",
+    stoneLife: n => `taş, ${n} hamlede ufalanır`,
     slotAria: (h, what) => `Saat ${h}: ${what}`, emptyAria: "boş, fener asmak için dokun", stoneAria: "taş", lanternAria: c => `${STR.tr.colours[c]} fener`,
     goalsAria: (a, g, sl) => `Yıldız ${a}/${g}` + (sl === null ? "" : `, kalan taş ${sl}`),
   },
@@ -388,26 +440,34 @@ function drawSlot(k, anim) {
   const v = A.R[k], el = slotEls[k];
   let child;
   if (v === null) { child = document.createElement("span"); child.className = "hook"; }
-  else if (v === STONE) { child = document.createElement("div"); child.className = "stone"; }
+  else if (v === STONE) { child = document.createElement("div"); child.className = "stone"; if (A.endless) child.textContent = A.life[k]; }
   else child = lanternEl(v);
   if (anim) child.classList.add(anim);
   el.replaceChildren(child);
-  el.setAttribute("aria-label", tx.slotAria(hour(k), v === null ? tx.emptyAria : v === STONE ? tx.stoneAria : tx.lanternAria(v)));
+  el.setAttribute("aria-label", tx.slotAria(hour(k), v === null ? tx.emptyAria : v === STONE ? (A.endless ? tx.stoneLife(A.life[k]) : tx.stoneAria) : tx.lanternAria(v)));
 }
 const stonesLeft = () => A.R.filter(v => v === STONE).length;
 function drawHud(swap) {
-  $("lvName").textContent = tx.levelCaps(A.n) + (spec.hard ? "  ·  " + tx.hard : "");
-  const starsMet = A.stars >= spec.goal, sl = stonesLeft();
-  $("goals").innerHTML =
-    `<span class="${starsMet ? "met" : "gstar"}">★${T} ${starsMet ? "✓" : `${A.stars}/${spec.goal}`}</span>` +
-    (spec.stones ? `<span class="${sl ? "gstone" : "met"}"><i class="ministone"></i> ${sl ? sl : "✓"}</span>` : "");
-  $("goals").setAttribute("aria-label", tx.goalsAria(A.stars, spec.goal, spec.stones ? sl : null));
+  if (A.endless) {
+    $("lvName").textContent = tx.endlessCaps;
+    $("goals").textContent = A.score;
+    $("goals").setAttribute("aria-label", tx.yourScore(A.score));
+    $("left").textContent = tx.bestShort(endlessBest);
+    $("left").classList.remove("low");
+  } else {
+    $("lvName").textContent = tx.levelCaps(A.n) + (spec.hard ? "  ·  " + tx.hard : "");
+    const starsMet = A.stars >= spec.goal, sl = stonesLeft();
+    $("goals").innerHTML =
+      `<span class="${starsMet ? "met" : "gstar"}">★${T} ${starsMet ? "✓" : `${A.stars}/${spec.goal}`}</span>` +
+      (spec.stones ? `<span class="${sl ? "gstone" : "met"}"><i class="ministone"></i> ${sl ? sl : "✓"}</span>` : "");
+    $("goals").setAttribute("aria-label", tx.goalsAria(A.stars, spec.goal, spec.stones ? sl : null));
+    $("left").textContent = tx.left(A.left);
+    $("left").classList.toggle("low", A.left <= 3);
+  }
   const cur = lanternEl(A.cur, "big");
   if (swap) cur.classList.add("swap");
   $("cur").replaceChildren(cur); $("nxt").replaceChildren(lanternEl(A.nxt, "small"));
   $("sound").classList.toggle("off", !soundOn);
-  $("left").textContent = tx.left(A.left);
-  $("left").classList.toggle("low", A.left <= 3);
   const empty = A.R.filter(v => v === null).length;
   ring.classList.toggle("danger", empty > 0 && empty <= 2);
 }
@@ -522,6 +582,14 @@ function showMap() {
   $("game").hidden = true; $("map").hidden = false;
   tint(Math.min(P.level, LEVELS));
   $("skyCount").textContent = P.sky.length ? tx.skyStars(P.sky.length) : tx.skyEmpty;
+  const eb = document.createElement("button");
+  eb.className = "endless";
+  eb.innerHTML = "<div><b></b><small></small></div><span></span>";
+  eb.querySelector("b").textContent = "∞  " + tx.endless;
+  eb.querySelector("small").textContent = tx.endlessSub;
+  eb.querySelector("span").textContent = endlessBest ? tx.bestShort(endlessBest) : "";
+  eb.onclick = () => modal(tx.endless, [[tx.endlessIntro]], [[tx.start, startEndless], [tx.back, () => {}, true]]);
+  $("endlessWrap").replaceChildren(eb);
   const wrap = $("chapters"); wrap.replaceChildren();
   for (let c = 0; c < LEVELS / 10; c++) {
     const sec = document.createElement("div"); sec.className = "chapter";
@@ -556,17 +624,21 @@ function startLevel(n) {
   A = { n, R: spec.R.slice(), seq, i: 0, cur: seq[0], nxt: seq[1], stars: 0, streak: 0, left: spec.budget };
   saveA(); openGame();
 }
+function startEndless() {
+  A = { endless: true, ...endlessStart(Math.random), maxCombo: 0 };
+  saveA(); openGame();
+}
 function openGame() {
-  spec = levelSpec(A.n); busy = false;
+  spec = A.endless ? { colors: endlessColors(A.score), goal: Infinity, stones: 0, hard: false } : levelSpec(A.n); busy = false;
   $("map").hidden = true; $("game").hidden = false;
-  tint(A.n); layout(); drawAll();
+  tint(A.endless ? 60 : A.n); layout(); drawAll();
   $("msg").textContent = "";
 }
 async function tap(k) {
   if (busy || !A || A.R[k] !== null) return;
   busy = true;
   const c = A.cur, res = step(A.R, k, c);
-  A.left--;
+  if (!A.endless) A.left--;
   A.R[k] = c; drawSlot(k, "drop"); sfx.place(); buzz(10);
   if (res.flips.length) {
     // Make the colour change impossible to miss: old colour squeezes shut, new colour pops open, then a pause.
@@ -583,22 +655,29 @@ async function tap(k) {
     A.streak++;
     res.released.forEach((j, i) => floatUp(j, c, i));
     res.released.forEach(j => { A.R[j] = null; drawSlot(j); });
-    const gain = res.released.length + (A.streak - 1);
-    let text = tx.praise[Math.min(res.released.length, 5) - 3];
-    if (A.streak > 1) text += "  " + tx.combo(A.streak);
-    A.stars += gain;
+    let text;
+    if (A.endless) {
+      const pts = popScore(res.released.length, A.streak) + res.broken.length * STONE_BREAK;
+      A.score += pts; A.maxCombo = Math.max(A.maxCombo, A.streak);
+      text = `${tx.pop(res.released.length)}  +${pts}` + (A.streak > 1 ? "\n" + tx.combo(A.streak) : "");
+    } else {
+      A.stars += res.released.length + (A.streak - 1);
+      text = tx.praise[Math.min(res.released.length, 5) - 3];
+      if (A.streak > 1) text += "  " + tx.combo(A.streak);
+    }
     sfx.release(res.released.length, A.streak); buzz(35);
     if (res.broken.length) {
       await sleep(200);
       res.broken.forEach(j => slotEls[j].firstChild.classList.add("crumble"));
       sfx.crumble(); buzz(60);
-      text = res.broken.length > 1 ? tx.stone2 : tx.stone1;
+      if (!A.endless) text = res.broken.length > 1 ? tx.stone2 : tx.stone1;
       await sleep(430);
       res.broken.forEach(j => { A.R[j] = null; drawSlot(j); });
     }
     say(text);
   } else A.streak = 0;
   A.R = res.R;
+  if (A.endless) return endlessAfter(res);
   A.i++; A.cur = A.nxt; A.nxt = A.seq[A.i + 1] ?? A.cur;
   saveA(); drawHud(true);
   // Once the level is decided the ring stays locked until the result dialog, so no extra lantern can be spent.
@@ -606,6 +685,33 @@ async function tap(k) {
   if (won) return setTimeout(winLevel, 900);
   if (A.left === 0 || !A.R.includes(null)) return setTimeout(loseLevel, 700);
   busy = false;
+}
+// Endless: stones age, crumble and drop; then the next lantern, or the end if the ring is full.
+async function endlessAfter(res) {
+  res.broken.forEach(j => (A.life[j] = 0));
+  const t = endlessTick(A, Math.random);
+  if (t.crumbled.length) {
+    await sleep(250);
+    t.crumbled.forEach(j => slotEls[j].firstChild.classList.add("crumble"));
+    sfx.crumble();
+    await sleep(430);
+  }
+  A.R = t.R; A.life = t.life; A.nextStone = t.nextStone;
+  for (let k = 0; k < N; k++) drawSlot(k, k === t.added ? "drop" : undefined);
+  if (t.added >= 0) { say(tx.stoneFell, 1400); tone([110], 0.2, 0.25, 0); buzz(40); }
+  A.cur = A.nxt; A.nxt = Math.floor(Math.random() * endlessColors(A.score));
+  spec.colors = endlessColors(A.score);
+  if (A.score > endlessBest) { endlessBest = A.score; store.set("ln-endless-best", endlessBest); }
+  saveA(); drawHud(true);
+  if (!A.R.includes(null)) return setTimeout(endEndless, 700);
+  busy = false;
+}
+function endEndless() {
+  const score = A.score, isBest = score > 0 && score >= endlessBest, lines = [[tx.yourScore(score), "gold"], [isBest ? tx.newBest : tx.bestIs(endlessBest)]];
+  if (A.maxCombo > 1) lines.push([tx.bestCombo(A.maxCombo)]);
+  A = null; saveA();
+  sfx.lose();
+  modal(tx.ringFull, lines, [[tx.playAgain, startEndless], [tx.levels, showMap, true]]);
 }
 function winLevel() {
   const n = A.n, left = A.left, stars = A.stars;
@@ -636,7 +742,8 @@ document.addEventListener("contextmenu", e => e.preventDefault());
 addEventListener("resize", () => { if (!$("game").hidden) layout(); else drawSky(); });
 
 // ---------- start: resume an unfinished level, otherwise the map ----------
-const resumable = A && A.n >= 1 && A.n <= LEVELS && Array.isArray(A.seq) && Array.isArray(A.R) && A.R.length === N && A.R.includes(null) && A.left > 0;
+const resumable = A && Array.isArray(A.R) && A.R.length === N && A.R.includes(null) &&
+  (A.endless ? Array.isArray(A.life) && A.life.length === N && A.score >= 0 : A.n >= 1 && A.n <= LEVELS && Array.isArray(A.seq) && A.left > 0);
 applyLang();
 drawSky();
 if (resumable) openGame(); else { showMap(); if (P.level === 1 && !P.sky.length) levelCard(1); }
