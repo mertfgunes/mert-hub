@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mert Hub">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#15181b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Mert Hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap">
+<style>
+/* Layout: a quiet list, like a phone's own settings screen. One row per game; a game opens full screen under a thin bar. */
+:root{
+  color-scheme:light;
+  padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);
+  --bg:#eef0f2; --surface:#ffffff; --ink:#1f2428; --muted:#67707a; --line:#dde1e5; --accent:#2f6f73;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --arcade:"Pixelify Sans",var(--font); /* pixel font for names, buttons and numbers; sentences stay in --font */
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15181b;--surface:#1e2226;--ink:#e9ecee;--muted:#9aa3ab;--line:#2c3237;--accent:#86bfc0;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15181b;--surface:#1e2226;--ink:#e9ecee;--muted:#9aa3ab;--line:#2c3237;--accent:#86bfc0;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);overflow:hidden}
+button{font:inherit;color:inherit}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+h1,.row h2,.go,.lang,#back,#playTitle{font-family:var(--arcade)}
+
+#home{height:100%;overflow-y:auto;padding:20px max(16px,env(safe-area-inset-right,0px)) 32px max(16px,env(safe-area-inset-left,0px))}
+.wrap{max-width:520px;margin:0 auto}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:32px;font-weight:700;margin:0}
+.lang{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:16px;cursor:pointer}
+#pick{margin:6px 0 20px;font-size:17px;color:var(--muted)}
+#games{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+
+.row{display:flex;align-items:center;gap:14px;width:100%;min-height:92px;padding:14px 16px;border:0;border-top:1px solid var(--line);background:none;text-align:left;cursor:pointer}
+.row:first-child{border-top:0}
+.row:active{background:var(--bg)}
+.info{flex:1;min-width:0}
+.row h2{font-size:22px;font-weight:600;margin:0}
+.row p{margin:3px 0 0;font-size:16px;line-height:1.35;color:var(--muted)}
+.row small{display:block;margin-top:5px;font-size:14px;color:var(--muted)}
+.go{flex:none;font-size:17px;font-weight:600;color:var(--accent)}
+.icon{flex:none;width:60px;height:60px;border-radius:14px;position:relative;overflow:hidden}
+.icon.lantern{background:#1c2340}
+.icon.lantern i{position:absolute;top:21px;width:13px;height:17px;border-radius:5px;background:var(--c)}
+.icon.lantern i:nth-child(1){left:9px;--c:#e86a6a}
+.icon.lantern i:nth-child(2){left:24px;top:15px;--c:#e9c46a}
+.icon.lantern i:nth-child(3){left:39px;--c:#6cc08b}
+.icon.blocks{background:#24304d;display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:9px}
+.icon.blocks i{border-radius:3px;background:#34446a}
+.icon.blocks i.f{background:var(--c)}
+
+#play{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);z-index:5}
+#play[hidden]{display:none}
+.bar{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 4px) max(8px,env(safe-area-inset-right,0px)) 4px max(8px,env(safe-area-inset-left,0px));background:var(--surface);border-bottom:1px solid var(--line)}
+#back{min-height:44px;padding:6px 10px;border:0;background:none;font-size:17px;font-weight:600;color:var(--accent);cursor:pointer;white-space:nowrap}
+#playTitle{font-size:16px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#play iframe{flex:1;width:100%;border:0;background:#0b1030;padding-bottom:env(safe-area-inset-bottom,0px)}
+</style>
+</head>
+<body>
+<main id="home">
+  <div class="wrap">
+    <div class="top"><h1>Mert Hub</h1><button class="lang" id="langBtn"></button></div>
+    <p id="pick"></p>
+    <div id="games"></div>
+  </div>
+</main>
+<section id="play" hidden>
+  <div class="bar"><button id="back"></button><div id="playTitle"></div></div>
+</section>
+<script>
+// To add a game: put its file in games/ and add one entry here.
+const GAMES = [
+  {
+    id: "lantern-night", file: "games/lantern-night.html", art: "lantern", langs: ["en", "tr"],
+    name: { en: "Lantern Night", tr: "Fener Gecesi" },
+    desc: { en: "Hang glowing lanterns and send them up to the stars. 60 levels.", tr: "Parlayan fenerleri as, yıldızlara uçur. 60 seviye." },
+    progress: () => { const p = read("ln2-progress"); return p && p.level > 1 ? { en: `Level ${Math.min(p.level, 60)}`, tr: `Seviye ${Math.min(p.level, 60)}` } : null; },
+  },
+  {
+    id: "calm-blocks", file: "games/calm-blocks.html", art: "blocks", langs: ["en", "tr"],
+    name: { en: "Calm Blocks", tr: "Sakin Bloklar" },
+    desc: { en: "Fit shapes on the board and clear lines. Chain clears for big combos.", tr: "Şekilleri yerleştir, satırları temizle. Arka arkaya temizle, kombo yap." },
+    progress: () => { const b = read("cb-best"); return b ? { en: `Best ${b}`, tr: `En iyi ${b}` } : null; },
+  },
+];
+const UI = {
+  en: { switchTo: "Türkçe", pick: "Pick a game.", play: "Play ›", back: "‹ Mert Hub", englishOnly: "English only" },
+  tr: { switchTo: "English", pick: "Bir oyun seç.", play: "Oyna ›", back: "‹ Mert Hub", englishOnly: "Sadece İngilizce" },
+};
+
+const $ = id => document.getElementById(id);
+const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+// Shared with the games, so Lantern Night opens in the same language.
+let lang = read("hub-lang") || (/^tr\b/i.test(navigator.language || "") ? "tr" : "en");
+if (!UI[lang]) lang = "en";
+
+function art(kind) {
+  const d = document.createElement("div");
+  d.className = "icon " + kind; d.setAttribute("aria-hidden", "true");
+  if (kind === "lantern") d.innerHTML = "<i></i><i></i><i></i>";
+  else {
+    const filled = { 0: "#e86a6a", 1: "#e86a6a", 4: "#e9c46a", 6: "#6cc08b", 7: "#6cc08b", 8: "#6cc08b" };
+    d.innerHTML = [...Array(9)].map((_, i) => filled[i] ? `<i class="f" style="--c:${filled[i]}"></i>` : "<i></i>").join("");
+  }
+  return d;
+}
+function render() {
+  const t = UI[lang];
+  document.documentElement.lang = lang;
+  $("langBtn").textContent = t.switchTo;
+  $("pick").textContent = t.pick;
+  $("back").textContent = t.back;
+  $("games").replaceChildren(...GAMES.map(g => {
+    const b = document.createElement("button");
+    b.className = "row";
+    const info = document.createElement("div"), prog = g.progress();
+    info.className = "info";
+    info.innerHTML = "<h2></h2><p></p><small></small>";
+    info.querySelector("h2").textContent = g.name[lang];
+    info.querySelector("p").textContent = g.desc[lang];
+    info.querySelector("small").textContent = [prog && prog[lang], !g.langs.includes(lang) && t.englishOnly].filter(Boolean).join("  ·  ");
+    const go = document.createElement("span"); go.className = "go"; go.textContent = t.play;
+    b.append(art(g.art), info, go);
+    b.onclick = () => { openedHere = true; location.hash = g.id; };
+    return b;
+  }));
+}
+// The open game lives in the address hash, so the phone's back button returns to the hub.
+function route() {
+  const g = GAMES.find(x => x.id === location.hash.slice(1));
+  // A fresh frame per game: reusing one would add its loads to the browser history and break "back".
+  document.querySelector("#play iframe")?.remove(); // also stops the old game and its sound
+  if (g) {
+    $("playTitle").textContent = g.name[lang];
+    const f = document.createElement("iframe");
+    f.title = g.name[lang]; f.src = g.file;
+    $("play").appendChild(f);
+    $("play").hidden = false; $("home").hidden = true;
+    f.focus();
+  } else {
+    $("play").hidden = true; $("home").hidden = false;
+    render(); // refresh progress chips
+  }
+}
+$("langBtn").onclick = () => { lang = lang === "tr" ? "en" : "tr"; write("hub-lang", lang); render(); };
+let openedHere = false;
+$("back").onclick = () => {
+  if (openedHere) { openedHere = false; history.back(); }
+  else { history.replaceState(null, "", location.pathname + location.search); route(); } // opened from a saved link
+};
+addEventListener("hashchange", route);
+route();
+// Offline support once installed on a phone or tablet (not available everywhere, e.g. inside Claude).
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>

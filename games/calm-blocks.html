@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Calm Blocks">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#161d30">
+<title>Calm Blocks</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap">
+<style>
+/* Layout: one phone screen. Score on top, combo meter, the 8×8 board, three shapes to drag below. */
+:root{
+  color-scheme:dark;
+  padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);
+  --bg:#161d30; --board:#0f1526; --empty:#222c45; --ink:#eef0f4; --dim:#a7b0c6; --warm:#ecd08f; --line:rgba(255,255,255,.2);
+  --body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --arcade:"Pixelify Sans",var(--body); /* pixel font for numbers, buttons, short messages */
+  --cs:40px; --tc:22px; --gap:4px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--body);overflow:hidden;overscroll-behavior:none}
+button{font:inherit;color:inherit}
+#app{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;padding:8px 12px}
+header{width:100%;max-width:520px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.scores{text-align:center;flex:1}
+#score{font-family:var(--arcade);font-size:46px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+#best{font-family:var(--arcade);font-size:18px;color:var(--warm);margin-top:4px}
+.icon{width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:none;font-size:24px;display:grid;place-items:center;cursor:pointer;position:relative;flex:none}
+.icon:active{transform:scale(.94)}
+.icon:focus-visible,#over button:focus-visible{outline:3px solid var(--warm);outline-offset:3px}
+#sound.off{opacity:.45}
+#sound.off::after{content:"";position:absolute;width:30px;height:2px;background:var(--ink);transform:rotate(-45deg)}
+
+#status{min-height:58px;display:grid;place-items:center;text-align:center}
+#hint{font-size:18px;line-height:1.35;margin:0;max-width:440px;color:var(--dim);white-space:pre-line}
+#combo{display:flex;align-items:center;gap:12px;font-family:var(--arcade);font-size:26px;font-weight:600;color:var(--warm)}
+#combo.bump{animation:bump .35s ease-out}
+@keyframes bump{40%{transform:scale(1.2)}}
+.dots{display:flex;gap:6px}
+.dots i{width:12px;height:12px;border-radius:50%;border:2px solid var(--warm)}
+.dots i.on{background:var(--warm)}
+
+#wrap{position:relative}
+#board{display:grid;grid-template-columns:repeat(8,var(--cs));gap:var(--gap);padding:6px;background:var(--board);border-radius:14px}
+.c{width:var(--cs);height:var(--cs);border-radius:6px;background:var(--empty)}
+.f,.p{box-shadow:inset 0 -4px 0 rgba(0,0,0,.22),inset 0 3px 0 rgba(255,255,255,.22)}
+.ghost{background:var(--gc)!important;opacity:.5}
+.hint{background:var(--gc)!important;filter:brightness(1.2);opacity:1}
+.pop{animation:pop .3s ease-in forwards}
+@keyframes pop{to{transform:scale(.2);opacity:0}}
+#praise{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-family:var(--arcade);font-size:38px;font-weight:700;line-height:1.2;color:var(--warm);text-shadow:0 2px 0 #000,0 0 12px rgba(0,0,0,.7);opacity:0;text-align:center;white-space:pre-line}
+#praise.show{opacity:1;animation:praise 1s ease-out}
+@keyframes praise{0%{opacity:0;transform:translateY(8px)}15%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0;transform:translateY(-12px)}}
+
+#tray{display:grid;grid-template-columns:repeat(3,1fr);width:min(100%,560px);height:calc(var(--cs)*2.6 + 30px)}
+.slot{display:grid;place-items:center;border-radius:14px}
+.slot.lifted .piece{opacity:0}
+.slot.dead{opacity:.45}
+.piece{display:grid;gap:3px}
+.piece .p{width:var(--tc);height:var(--tc);border-radius:4px}
+#float{position:fixed;left:0;top:0;pointer-events:none;z-index:5;gap:var(--gap)}
+#float .p{width:var(--cs);height:var(--cs);border-radius:6px}
+
+#over{position:fixed;inset:0;background:rgba(10,13,28,.95);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:10;text-align:center;padding:24px}
+#over.show{display:flex}
+#over h2{font-family:var(--arcade);font-size:32px;font-weight:700;margin:0;text-wrap:balance}
+#over p{font-size:20px;margin:0}
+#over p.gold{color:var(--warm);font-weight:600}
+#over .btns{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+#over button{font-family:var(--arcade);font-size:21px;font-weight:600;padding:15px 28px;min-width:240px;border:0;border-radius:14px;background:var(--warm);color:#2a2214;cursor:pointer}
+#over button.quiet{background:none;border:1px solid var(--line);color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.pop,#praise.show,#combo.bump{animation:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button class="icon" id="restart">↻</button>
+    <div class="scores"><div id="score">0</div><div id="best"></div></div>
+    <button class="icon" id="sound">♪</button>
+  </header>
+  <div id="status" aria-live="polite">
+    <p id="hint"></p>
+    <div id="combo" hidden><span id="comboText"></span><span class="dots" id="comboDots"></span></div>
+  </div>
+  <div id="wrap"><div id="board"></div><div id="praise"></div></div>
+  <div id="tray"></div>
+</div>
+<div id="over" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+  <h2 id="overTitle"></h2>
+  <div id="overBody"></div>
+  <div class="btns" id="overBtns"></div>
+</div>
+<script>
+const N = 8, GAP = 4;
+const COLORS = ["#e86a6a", "#e9c46a", "#6cc08b", "#5aa9d6", "#a98bd6", "#e8956a", "#86d0b4"];
+const BASE = ["X", "XX", "XXX", "XXXX", "XXXXX", "XX\nXX", "XXX\nXXX\nXXX", "XX\nX.", "XXX\nX..", "XXX\nX..\nX..", "XXX\n.X.", "XX.\n.XX"];
+
+// ---------- scoring ----------
+// A combo grows with every placement that clears a line and survives up to COMBO_KEEP
+// placements without a clear. Clear points are multiplied by the combo, and clearing
+// several lines at once is worth much more than clearing them one by one.
+const COMBO_KEEP = 3;
+const lineScore = lines => 5 * lines * (lines + 1);          // 1:10  2:30  3:60  4:100
+function comboStep(combo, left, lines) {
+  if (lines) return [combo + 1, COMBO_KEEP];
+  if (!combo || left <= 1) return [0, 0];
+  return [combo, left - 1];
+}
+const moveScore = (cells, lines, combo, boardEmpty) => cells + (lines ? lineScore(lines) * combo : 0) + (boardEmpty ? 100 * combo : 0);
+
+// ---------- shapes & board ----------
+const parse = s => s.split("\n").flatMap((row, r) => [...row].flatMap((ch, c) => ch === "X" ? [[r, c]] : []));
+function norm(cells) {
+  const mr = Math.min(...cells.map(p => p[0])), mc = Math.min(...cells.map(p => p[1]));
+  return cells.map(([r, c]) => [r - mr, c - mc]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+function rotations(cells) {
+  const out = [], seen = new Set();
+  let cur = cells;
+  for (let i = 0; i < 4; i++) {
+    cur = norm(cur.map(([r, c]) => [c, -r]));
+    const k = JSON.stringify(cur);
+    if (!seen.has(k)) { seen.add(k); out.push(cur); }
+  }
+  return out;
+}
+const SHAPES = BASE.map(s => rotations(parse(s)));
+const rnd = a => a[Math.floor(Math.random() * a.length)];
+// ---------- difficulty ----------
+// Grows with score (0 at the start, 1 at RAMP_SCORE and beyond): bigger shapes, fewer
+// friendly sets, more puzzle sets, and fewer tries to find a set that fits a messy board.
+const RAMP_SCORE = 6000;
+const ramp = score => Math.min(1, score / RAMP_SCORE);
+// How often each shape (same order as BASE) is drawn. The 1×1 is rare: it is boring.
+const WEIGHTS = [0.2, 0.7, 1, 1, 1, 1, 0.8, 1, 1, 1, 1, 1];
+const BIG = new Set([3, 4, 6, 9]), SMALL = new Set([0, 1, 7]); // 4-bar, 5-bar, 3×3, big L / 1×1, 2-bar, small L
+const weightsAt = d => WEIGHTS.map((w, i) => BIG.has(i) ? w * (1 + 2 * d) : SMALL.has(i) ? w * (1 - 0.6 * d) : w);
+function pickShape(weights) {
+  let x = Math.random() * weights.reduce((a, b) => a + b);
+  for (let i = 0; i < SHAPES.length; i++) if ((x -= weights[i]) < 0) return rnd(SHAPES[i]);
+  return rnd(SHAPES[SHAPES.length - 1]);
+}
+const randomPiece = (weights = WEIGHTS) => ({ cells: pickShape(weights), color: rnd(COLORS) });
+const fits = (board, cells, r0, c0) => cells.every(([r, c]) => {
+  const rr = r0 + r, cc = c0 + c;
+  return rr >= 0 && rr < N && cc >= 0 && cc < N && !board[rr * N + cc];
+});
+function fitsAnywhere(board, cells) {
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (fits(board, cells, r, c)) return true;
+  return false;
+}
+function findClears(board) {
+  const idx = new Set();
+  let lines = 0;
+  for (let i = 0; i < N; i++) {
+    const row = [...Array(N)].map((_, j) => i * N + j), col = [...Array(N)].map((_, j) => j * N + i);
+    if (row.every(k => board[k])) { lines++; row.forEach(k => idx.add(k)); }
+    if (col.every(k => board[k])) { lines++; col.forEach(k => idx.add(k)); }
+  }
+  return { idx: [...idx], lines };
+}
+// Place a shape and clear any full lines it completes (only its own rows/columns can complete).
+function applyPlace(board, cells, r0, c0) {
+  const b = board.slice(), rows = new Set(), cols = new Set();
+  cells.forEach(([r, c]) => { b[(r0 + r) * N + c0 + c] = 1; rows.add(r0 + r); cols.add(c0 + c); });
+  const clear = [];
+  rows.forEach(r => { let full = true; for (let c = 0; c < N; c++) if (!b[r * N + c]) { full = false; break; } if (full) for (let c = 0; c < N; c++) clear.push(r * N + c); });
+  cols.forEach(c => { let full = true; for (let r = 0; r < N; r++) if (!b[r * N + c]) { full = false; break; } if (full) for (let r = 0; r < N; r++) clear.push(r * N + c); });
+  clear.forEach(k => b[k] = null);
+  return b;
+}
+// True if all the pieces can be placed in some order (with clears in between).
+function solvable(board, pieces) {
+  if (!pieces.length) return true;
+  for (let i = 0; i < pieces.length; i++) {
+    if (pieces.findIndex(p => p.cells === pieces[i].cells) < i) continue; // same shape already tried first
+    const rest = pieces.filter((_, j) => j !== i), cells = pieces[i].cells;
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++)
+      if (fits(board, cells, r, c) && (rest.length ? solvable(applyPlace(board, cells, r, c), rest) : true)) return true;
+  }
+  return false;
+}
+// How well a shape suits the board: can it complete lines, and how snugly can it sit?
+function fitScore(board, cells) {
+  const before = board.filter(Boolean).length + cells.length;
+  let best = -1;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    if (!fits(board, cells, r, c)) continue;
+    const cleared = before - applyPlace(board, cells, r, c).filter(Boolean).length;
+    let contact = 0;
+    cells.forEach(([a, d]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dr, dc]) => {
+      const rr = r + a + dr, cc = c + d + dc;
+      if (cells.some(([x, y]) => x === a + dr && y === d + dc)) return;
+      if (rr < 0 || rr >= N || cc < 0 || cc >= N || board[rr * N + cc]) contact++;
+    }));
+    best = Math.max(best, cleared / 2 + contact * 0.25);
+  }
+  return best;
+}
+const trayScore = (board, tray) => tray.reduce((s, p) => s + fitScore(board, p.cells) + p.cells.length * 0.15 - (p.cells.length === 1 ? 3 : 0), 0);
+// Deal three shapes that can all be placed. Now and then (once the board has some blocks)
+// deal a tricky set: one shape has no spot yet, but placing the other two first opens one.
+function newTray(board, score = 0) {
+  const d = ramp(score), w = weightsAt(d), deal = () => [randomPiece(w), randomPiece(w), randomPiece(w)];
+  const filled = board.filter(Boolean).length;
+  if (filled >= 16 && Math.random() < 0.25 + 0.25 * d) {
+    for (let t = 0; t < 40; t++) {
+      const tray = deal();
+      const blocked = tray.filter(p => !fitsAnywhere(board, p.cells)).length;
+      if (blocked === 1 && solvable(board, tray)) return tray;
+    }
+  }
+  // Usually: several sets where every shape fits now, and pick the one that suits the board best.
+  const options = [], tries = Math.round(30 - 26 * d);
+  for (let t = 0; t < tries && options.length < 6; t++) {
+    const tray = deal();
+    if (tray.every(p => fitsAnywhere(board, p.cells)) && solvable(board, tray)) options.push(tray);
+  }
+  if (options.length) {
+    if (Math.random() < 0.25 + 0.5 * d) return rnd(options); // a random good set, more often later on
+    let best = options[0], bestV = -Infinity;
+    for (const o of options) { const v = trayScore(board, o); if (v > bestV) { bestV = v; best = o; } }
+    return best;
+  }
+  let tray;
+  for (let t = 0, n = Math.round(20 - 17 * d); t < n; t++) {
+    tray = deal();
+    if (solvable(board, tray)) return tray;
+  }
+  return tray; // crowded board and no placeable set turned up: this is how a game ends
+}
+
+if (location.hash === "#test") {
+  const ok = (c, m) => { if (!c) throw new Error("TEST FAILED: " + m); };
+  const b = Array(64).fill(null);
+  ok(SHAPES[1].length === 2 && SHAPES[0].length === 1 && SHAPES[5].length === 1 && SHAPES[7].length === 4, "rotations");
+  ok(fits(b, parse("XXXXX"), 0, 3) && !fits(b, parse("XXXXX"), 0, 4), "bounds");
+  for (let c = 0; c < 8; c++) b[c] = "x";
+  let r = findClears(b); ok(r.lines === 1 && r.idx.length === 8, "row clear");
+  for (let i = 1; i < 8; i++) b[i * 8] = "x";
+  r = findClears(b); ok(r.lines === 2 && r.idx.length === 15, "row+col clear");
+  ok([1, 2, 3, 4].map(lineScore).join() === "10,30,60,100", "multi-line scores");
+  ok(comboStep(0, 0, 1).join() === "1,3" && comboStep(1, 3, 0).join() === "1,2" && comboStep(1, 1, 0).join() === "0,0" && comboStep(2, 1, 2).join() === "3,3", "combo rules");
+  ok(moveScore(3, 2, 4, false) === 3 + 120 && moveScore(2, 0, 5, false) === 2 && moveScore(1, 1, 2, true) === 1 + 20 + 200, "move score");
+  // A player who keeps a ×3 combo beats one who clears the same 3 lines with gaps.
+  let combo = 0, left = 0, kept = 0, broken = 0;
+  for (const l of [1, 1, 1]) { [combo, left] = comboStep(combo, left, l); kept += lineScore(l) * combo; }
+  combo = 0; left = 0;
+  for (const l of [1, 0, 0, 0, 1, 0, 0, 0, 1]) { [combo, left] = comboStep(combo, left, l); broken += l ? lineScore(l) * combo : 0; }
+  ok(kept === 60 && broken === 30, "combos pay");
+  // The 3×3 example: board full except the top 3 cells of the last column.
+  const full = Array(64).fill("x"); [7, 15, 23].forEach(k => full[k] = null);
+  const sq = { cells: SHAPES[6][0] }, bar = { cells: parse("X\nX\nX") }, one = { cells: [[0, 0]] };
+  ok(!fitsAnywhere(full, sq.cells), "3×3 has no spot yet");
+  ok(solvable(full, [sq, bar, one]), "the 3-long bar clears 3 rows, then the 3×3 fits");
+  ok(!solvable(full, [sq, one, one]), "two single blocks do not open enough room");
+  for (let t = 0; t < 20; t++) { const b = Array(64).fill(null).map(() => Math.random() < 0.45 ? "x" : null); const tr = newTray(b); ok(tr.length === 3, "tray"); }
+  window.TESTS_PASSED = true;
+}
+
+// ---------- words: English and Turkish ----------
+const STR = {
+  en: {
+    title: "Calm Blocks", best: n => `Best ${n}`,
+    hint: "Drag a shape onto the board.\nClear lines in a row to build a combo.",
+    praise: ["", "Good!", "Great!", "Wonderful!", "Amazing!"], boardClear: "Board clear!",
+    combo: n => `Combo ×${n}`, comboAria: (n, left) => `Combo ×${n}, ${left} moves to keep it`,
+    overTitle: "No more room", yourScore: n => `Your score: ${n}`, newBest: "★ New best score! ★", bestIs: n => `Best: ${n}`,
+    bestCombo: n => `Best combo this game: ×${n}`, playAgain: "Play again",
+    restartQ: "Start a new game?", scoreNow: n => `Your score now: ${n}`, yesNew: "Yes, new game", keep: "Keep playing",
+    newGame: "New game", sound: "Sound",
+  },
+  tr: {
+    title: "Sakin Bloklar", best: n => `En iyi ${n}`,
+    hint: "Bir şekli tahtaya sürükle.\nArka arkaya satır temizle, kombo yap.",
+    praise: ["", "İyi!", "Harika!", "Muhteşem!", "İnanılmaz!"], boardClear: "Tahta temiz!",
+    combo: n => `Kombo ×${n}`, comboAria: (n, left) => `Kombo ×${n}, korumak için ${left} hamle`,
+    overTitle: "Yer kalmadı", yourScore: n => `Puanın: ${n}`, newBest: "★ Yeni rekor! ★", bestIs: n => `En iyi: ${n}`,
+    bestCombo: n => `Bu oyunun en iyi kombosu: ×${n}`, playAgain: "Tekrar oyna",
+    restartQ: "Yeni oyun başlasın mı?", scoreNow: n => `Şu anki puanın: ${n}`, yesNew: "Evet, yeni oyun", keep: "Oynamaya devam",
+    newGame: "Yeni oyun", sound: "Ses",
+  },
+};
+
+// ---------- state ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+// Language is shared with Mert Hub through the "hub-lang" key.
+let lang = store.get("hub-lang", /^tr\b/i.test(navigator.language || "") ? "tr" : "en");
+if (!STR[lang]) lang = "en";
+const tx = STR[lang];
+let S = store.get("cb-state", null);
+let best = store.get("cb-best", 0), soundOn = store.get("cb-sound", true);
+let drag = null, busy = false, over = false;
+const save = () => store.set("cb-state", S);
+function newGame() {
+  S = { board: Array(64).fill(null), tray: [], score: 0, combo: 0, comboLeft: 0, maxCombo: 0 };
+  S.tray = newTray(S.board);
+  over = false; busy = false;
+  $("over").classList.remove("show");
+  save(); render();
+}
+
+// ---------- DOM ----------
+const $ = id => document.getElementById(id);
+const boardEl = $("board"), trayEl = $("tray");
+const cellsEl = [...Array(64)].map(() => { const d = document.createElement("div"); d.className = "c"; boardEl.appendChild(d); return d; });
+for (let i = 0; i < 3; i++) { const s = document.createElement("div"); s.className = "slot"; s.dataset.i = i; trayEl.appendChild(s); }
+document.documentElement.lang = lang;
+document.title = tx.title;
+$("restart").setAttribute("aria-label", tx.newGame);
+$("sound").setAttribute("aria-label", tx.sound);
+$("hint").textContent = tx.hint;
+
+let slotW = 100;
+function layout() {
+  const W = Math.min(innerWidth - 24, 520);
+  const bs = Math.min(W, innerHeight * 0.52);
+  const cs = Math.floor((bs - 12 - GAP * 7) / 8);
+  slotW = Math.min(innerWidth - 24, 560) / 3;
+  document.documentElement.style.setProperty("--cs", cs + "px");
+  if (S && S.board) render();
+}
+// Tray shapes are as big as their slot allows, so small shapes stay easy to see and grab.
+function traySize(p) {
+  const cs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cs"));
+  const dim = Math.max(...p.cells.flat()) + 1;
+  return Math.floor(Math.min(cs * 0.7, (slotW - 3 * (dim - 1) - 12) / dim)) + "px";
+}
+function pieceEl(p) {
+  const el = document.createElement("div");
+  el.className = "piece";
+  p.cells.forEach(([r, c]) => {
+    const d = document.createElement("div");
+    d.className = "p"; d.style.background = p.color;
+    d.style.gridRow = r + 1; d.style.gridColumn = c + 1;
+    el.appendChild(d);
+  });
+  return el;
+}
+function drawCombo(bump) {
+  const on = S.combo > 0;
+  $("combo").hidden = !on;
+  $("hint").hidden = on || S.score > 0;
+  if (!on) return;
+  $("comboText").textContent = tx.combo(S.combo);
+  $("comboDots").replaceChildren(...[...Array(COMBO_KEEP)].map((_, i) => { const d = document.createElement("i"); if (i < S.comboLeft) d.className = "on"; return d; }));
+  $("combo").setAttribute("aria-label", tx.comboAria(S.combo, S.comboLeft));
+  if (bump) { $("combo").classList.remove("bump"); void $("combo").offsetWidth; $("combo").classList.add("bump"); }
+}
+function render() {
+  S.board.forEach((v, i) => { cellsEl[i].className = v ? "c f" : "c"; cellsEl[i].style.background = v || ""; });
+  [...trayEl.children].forEach((slot, i) => {
+    slot.innerHTML = ""; slot.className = "slot";
+    const p = S.tray[i];
+    if (!p) return;
+    const el = pieceEl(p);
+    el.style.setProperty("--tc", traySize(p));
+    slot.appendChild(el);
+    if (!fitsAnywhere(S.board, p.cells)) slot.classList.add("dead");
+  });
+  $("score").textContent = S.score;
+  $("best").textContent = tx.best(best);
+  $("sound").classList.toggle("off", !soundOn);
+  drawCombo();
+}
+let praiseTimer;
+function praise(text) {
+  const el = $("praise");
+  el.textContent = text; el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
+  // Gone after 1 second, also with reduced motion (where there is no fade to end it).
+  clearTimeout(praiseTimer);
+  praiseTimer = setTimeout(() => el.classList.remove("show"), 1000);
+}
+function modal(title, lines, buttons) {
+  $("overTitle").textContent = title;
+  $("overBody").replaceChildren(...lines.map(([text, cls]) => { const p = document.createElement("p"); p.textContent = text; if (cls) p.className = cls; return p; }));
+  $("overBtns").replaceChildren(...buttons.map(([label, fn, quiet]) => {
+    const b = document.createElement("button"); b.textContent = label; if (quiet) b.className = "quiet";
+    b.onclick = () => { $("over").classList.remove("show"); fn(); }; return b;
+  }));
+  $("over").classList.add("show");
+  $("overBtns").firstChild.focus({ preventScroll: true });
+}
+
+// ---------- sound ----------
+let ac;
+const note = i => 261.63 * 2 ** ([0, 2, 4, 7, 9][i % 5] / 12 + Math.floor(Math.min(i, 14) / 5));
+function tone(freqs, dur = 0.12, gap = dur * 0.8) {
+  if (!soundOn) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    ac.resume();
+    freqs.forEach((f, k) => {
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + k * gap;
+      o.type = "triangle"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.2, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.02);
+    });
+  } catch {}
+}
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
+
+// ---------- placing ----------
+function clearGhost() { cellsEl.forEach(el => el.classList.remove("ghost", "hint")); }
+function showGhost(p, r0, c0) {
+  clearGhost();
+  const test = S.board.slice();
+  p.cells.forEach(([r, c]) => { const k = (r0 + r) * N + c0 + c; test[k] = p.color; cellsEl[k].classList.add("ghost"); });
+  findClears(test).idx.forEach(k => cellsEl[k].classList.add("hint"));
+  boardEl.style.setProperty("--gc", p.color);
+}
+function place(i, r0, c0) {
+  const p = S.tray[i];
+  p.cells.forEach(([r, c]) => S.board[(r0 + r) * N + c0 + c] = p.color);
+  S.tray[i] = null;
+  const { idx, lines } = findClears(S.board);
+  const hadCombo = S.combo;
+  [S.combo, S.comboLeft] = comboStep(S.combo, S.comboLeft, lines);
+  S.maxCombo = Math.max(S.maxCombo || 0, S.combo);
+  render();
+  idx.forEach(k => { cellsEl[k].classList.add("pop"); S.board[k] = null; });
+  const empty = lines > 0 && S.board.every(v => !v);
+  const gain = moveScore(p.cells.length, lines, S.combo, empty);
+  if (lines) {
+    let msg = (empty ? tx.boardClear : tx.praise[Math.min(lines, 4)]) + `\n+${gain}`;
+    praise(msg);
+    // Rising notes: higher with more lines and a bigger combo.
+    tone([...Array(Math.min(lines, 4) + 1)].map((_, j) => note(j + Math.min(S.combo, 8) * 2)), 0.22, 0.08);
+    buzz(lines > 1 || S.combo > 1 ? [30, 40, 30] : 30);
+    drawCombo(true);
+  } else {
+    tone([196], 0.08);
+    buzz(12);
+    if (hadCombo && !S.combo) tone([330, 262], 0.15);
+  }
+  S.score += gain;
+  if (S.score > best) { best = S.score; store.set("cb-best", best); }
+  if (S.tray.every(x => !x)) S.tray = newTray(S.board, S.score);
+  save();
+  busy = true;
+  setTimeout(() => { render(); if (!checkOver()) busy = false; }, lines ? 320 : 0);
+}
+function checkOver() {
+  if (S.tray.some(p => p && fitsAnywhere(S.board, p.cells))) return false;
+  over = true;
+  const isBest = S.score > 0 && S.score >= best;
+  const lines = [[tx.yourScore(S.score), "gold"], [isBest ? tx.newBest : tx.bestIs(best)]];
+  if (S.maxCombo > 1) lines.push([tx.bestCombo(S.maxCombo)]);
+  store.set("cb-state", null);
+  tone([note(4), note(2), note(0)], 0.4, 0.25);
+  setTimeout(() => modal(tx.overTitle, lines, [[tx.playAgain, newGame]]), 700);
+  return true;
+}
+
+// ---------- drag ----------
+const floatEl = document.createElement("div");
+floatEl.id = "float";
+trayEl.addEventListener("pointerdown", e => {
+  const slot = e.target.closest(".slot");
+  if (!slot || busy || over || drag) return;
+  const i = +slot.dataset.i, p = S.tray[i];
+  if (!p) return;
+  if (ac) ac.resume();
+  const cs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--cs"));
+  const rows = Math.max(...p.cells.map(x => x[0])) + 1, cols = Math.max(...p.cells.map(x => x[1])) + 1;
+  floatEl.replaceChildren(...pieceEl(p).children);
+  floatEl.className = "piece";
+  document.body.appendChild(floatEl);
+  drag = { i, p, slot, pitch: cs + GAP, w: cols * (cs + GAP) - GAP, h: rows * (cs + GAP) - GAP, cs, r: -1, c: -1, origin: cellsEl[0].getBoundingClientRect() };
+  slot.classList.add("lifted");
+  move(e);
+});
+function move(e) {
+  if (!drag) return;
+  const d = drag;
+  // Lift the shape above the finger so it is never hidden under it.
+  const left = e.clientX - d.w / 2, top = e.clientY - d.h - d.cs * 1.1;
+  floatEl.style.transform = `translate(${left}px,${top}px)`;
+  const c = Math.round((left - d.origin.left) / d.pitch), r = Math.round((top - d.origin.top) / d.pitch);
+  if (r === d.r && c === d.c) return;
+  if (fits(S.board, d.p.cells, r, c)) { d.r = r; d.c = c; showGhost(d.p, r, c); }
+  else { d.r = d.c = -1; clearGhost(); }
+}
+function end(drop) {
+  if (!drag) return;
+  const d = drag; drag = null;
+  floatEl.remove(); clearGhost(); d.slot.classList.remove("lifted");
+  if (drop && d.r >= 0) place(d.i, d.r, d.c);
+}
+addEventListener("pointermove", move);
+addEventListener("pointerup", () => end(true));
+addEventListener("pointercancel", () => end(false));
+addEventListener("resize", layout);
+
+// ---------- buttons ----------
+$("restart").onclick = () => {
+  if (over || S.score === 0) return newGame();
+  modal(tx.restartQ, [[tx.scoreNow(S.score)]], [[tx.yesNew, newGame], [tx.keep, () => {}, true]]);
+};
+$("sound").onclick = () => { soundOn = !soundOn; store.set("cb-sound", soundOn); render(); tone([523], 0.1); };
+document.addEventListener("contextmenu", e => e.preventDefault());
+
+layout();
+if (S && Array.isArray(S.board) && S.board.length === 64 && Array.isArray(S.tray)) {
+  S.combo = S.combo || 0; S.comboLeft = S.comboLeft || 0; S.maxCombo = S.maxCombo || 0; // games saved before combos
+  render(); checkOver();
+} else newGame();
+</script>
+</body>
+</html>

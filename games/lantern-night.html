@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lantern Night">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b1030">
+<title>Lantern Night</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap">
+<style>
+/* Layout: two screens. A level map (chapters of 10), and the play screen: goals on top, a clock-face ring of 12 hooks over a pond, lanterns left below. */
+:root{
+  color-scheme:dark;
+  padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);
+  --sky-a:#0b1030; --sky-b:#1d2150;
+  --water:#0f2c44; --ink:#f7f1e1; --dim:#b5bbdf; --warm:#ecd08f; --danger:#f0a08f; --good:#9fd6ae; --stone:#8a8f9e;
+  --body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --display:"Pixelify Sans",var(--body); /* pixel font for titles, numbers, buttons, short messages */
+  --L:58px; --Lb:84px; --Ls:36px;
+}
+:root.c1{--sky-a:#0b1030;--sky-b:#1d2150}
+:root.c2{--sky-a:#071a26;--sky-b:#123c4c}
+:root.c3{--sky-a:#170c2b;--sky-b:#3b1c4d}
+:root.c4{--sky-a:#0a1222;--sky-b:#2b2552}
+:root.c5{--sky-a:#04121c;--sky-b:#0f3346}
+:root.c6{--sky-a:#1a0b1e;--sky-b:#40203a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+html{background:var(--sky-a)}
+body{background:linear-gradient(var(--sky-a),var(--sky-b) 75%);color:var(--ink);font-family:var(--body);transition:background .8s}
+button{font:inherit;color:inherit}
+#map h1,.chapter h2,.lv,.lang,#lvName,#goals,#msg,#left,#over h2,#over button{font-family:var(--display)}
+#sky{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.screen{position:relative;height:100%}
+
+/* ---- map ---- */
+#map{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:18px max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px))}
+.lang{display:block;margin:0 0 0 auto;min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:none;font-size:16px;cursor:pointer}
+.lang:focus-visible{outline:3px solid var(--warm);outline-offset:3px}
+#map h1{font-weight:700;font-size:30px;text-align:center;margin:6px 0 4px}
+#skyCount{text-align:center;color:var(--dim);font-size:17px;margin:0 0 10px}
+.chapter{max-width:420px;margin:22px auto 0}
+.chapter h2{font-weight:600;font-size:19px;margin:0 0 12px;text-align:center;color:var(--ink)}
+.chapter h2 small{display:block;font-size:14px;color:var(--dim);font-weight:500;margin-bottom:2px}
+.levels{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;justify-items:center}
+.lv{width:60px;height:60px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:none;font-size:22px;font-weight:600;cursor:pointer;position:relative;font-variant-numeric:tabular-nums}
+.lv.done{background:rgba(236,208,143,.2);border-color:transparent;color:var(--warm)}
+.lv.next{border:2px solid var(--warm);color:var(--ink)}
+.lv.hard::after{content:attr(data-hard);position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);font-size:10px;font-weight:700;letter-spacing:.04em;background:#9a5a4c;color:#fff;border-radius:5px;padding:1px 5px}
+.lv:disabled{opacity:.3;cursor:default}
+
+/* ---- game ---- */
+#game{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:10px max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px))}
+header{width:100%;max-width:520px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hud{text-align:center;flex:1}
+#lvName{font-size:15px;color:var(--dim);font-weight:500;letter-spacing:.04em}
+#goals{display:flex;justify-content:center;align-items:center;gap:18px;margin-top:4px;font-weight:600;font-size:26px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ministone{display:inline-block;width:24px;height:21px;vertical-align:-2px;border-radius:46% 54% 42% 58%/55% 48% 52% 45%;background:radial-gradient(circle at 35% 30%,#b9bdc8 0,#80859a 45%,#4d5163 100%)}
+#goals .met{color:var(--good)}
+.gstar{color:var(--warm)}
+.gstone{color:#d6d9e2}
+.icon{width:56px;height:56px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:none;font-size:24px;display:grid;place-items:center;cursor:pointer;position:relative;flex:none}
+.icon:active{transform:scale(.94)}
+.icon:focus-visible,.slot:focus-visible,.lv:focus-visible,#over button:focus-visible{outline:3px solid var(--warm);outline-offset:3px}
+#sound.off{opacity:.45}
+#sound.off::after{content:"";position:absolute;width:34px;height:3px;background:var(--ink);transform:rotate(-45deg);border-radius:2px}
+
+#msg{font-weight:600;font-size:22px;line-height:1.25;text-align:center;margin:0;min-height:2.6em;display:grid;place-items:center;max-width:440px;text-wrap:balance;white-space:pre-line}
+#msg.pop{animation:msgpop .5s ease-out}
+@keyframes msgpop{from{transform:translateY(6px);opacity:0}}
+
+#ring{position:relative;flex:none}
+#pond{position:absolute;inset:14%;border-radius:50%;background:radial-gradient(circle at 50% 38%,#1d4a66 0,var(--water) 55%,#081a2a 100%);box-shadow:inset 0 0 30px rgba(0,0,0,.5),0 0 40px rgba(80,140,200,.12)}
+#wire{position:absolute;border-radius:50%;border:1px solid rgba(255,255,255,.18)}
+#center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;pointer-events:none}
+.nextwrap{display:flex;align-items:center;gap:8px;font-size:17px;color:var(--dim)}
+.slot{position:absolute;width:calc(var(--L)*1.2);height:calc(var(--L)*1.3);transform:translate(-50%,-50%);border:0;padding:0;background:none;display:grid;place-items:center;cursor:pointer;border-radius:50%}
+.hook{width:calc(var(--L)*.62);height:calc(var(--L)*.62);border-radius:50%;border:2px dashed rgba(255,255,255,.35);background:none}
+#ring.danger .hook{border-color:var(--danger);background:rgba(255,140,120,.12)}
+@keyframes breathe{50%{transform:scale(1.1)}}
+
+.lan{--c:#fff;--L0:var(--L);position:relative;width:var(--L0);height:calc(var(--L0)*1.12);border-radius:42% 42% 38% 38%/46% 46% 40% 40%;
+  background:
+    repeating-linear-gradient(90deg,transparent 0 21%,rgba(0,0,0,.11) 21% 23.5%),
+    radial-gradient(circle at 50% 40%,rgba(255,255,235,.9) 0,rgba(255,255,235,0) 42%),
+    linear-gradient(rgba(0,0,0,0) 55%,rgba(0,0,0,.22)),
+    var(--c);
+  box-shadow:0 0 calc(var(--L0)*.3) 0 var(--c);
+  display:grid;place-items:center;font-size:calc(var(--L0)*.44);line-height:1;color:rgba(45,22,10,.62);font-family:"Segoe UI Symbol","Apple Symbols",var(--body)}
+.lan::before,.lan::after{content:"";position:absolute;left:27%;right:27%;height:9%;background:#3b2a22;border-radius:3px}
+.lan::before{top:-5%}
+.lan::after{bottom:-5%}
+.lan.big{--L0:var(--Lb)}
+.lan.small{--L0:var(--Ls)}
+.stone{width:calc(var(--L)*.95);height:calc(var(--L)*.85);border-radius:46% 54% 42% 58%/55% 48% 52% 45%;background:radial-gradient(circle at 35% 30%,#b9bdc8 0,#80859a 45%,#4d5163 100%);box-shadow:inset -4px -6px 10px rgba(0,0,0,.35),0 4px 8px rgba(0,0,0,.4)}
+.crumble{animation:crumble .45s ease-in forwards}
+@keyframes crumble{30%{transform:rotate(-8deg) scale(1.05)}100%{transform:scale(.2) rotate(20deg);opacity:0}}
+.drop{animation:drop .35s cubic-bezier(.3,1.5,.6,1)}
+@keyframes drop{from{transform:translateY(-26px) scale(.5);opacity:0}}
+.squeeze{animation:squeeze .22s ease-in forwards}
+@keyframes squeeze{to{transform:scaleX(.05)}}
+.caught{animation:caught .8s ease-out}
+@keyframes caught{0%{transform:scaleX(.05)}35%{transform:scale(1.3);filter:brightness(1.6)}100%{transform:scale(1)}}
+.swap{animation:swap .35s ease-out}
+@keyframes swap{from{transform:scale(.6);opacity:.3}}
+.flying{position:fixed;z-index:6;pointer-events:none;margin:0}
+
+#left{font-weight:600;font-size:22px;margin:0;text-align:center;font-variant-numeric:tabular-nums}
+#left.low{color:var(--danger)}
+
+#over{position:fixed;inset:0;z-index:10;background:rgba(10,13,28,.95);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:max(24px,env(safe-area-inset-top,0px)) max(24px,env(safe-area-inset-right,0px)) max(24px,env(safe-area-inset-bottom,0px)) max(24px,env(safe-area-inset-left,0px))}
+#over.show{display:flex}
+#over h2{font-size:30px;font-weight:700;margin:0;text-wrap:balance}
+#over p{font-size:20px;line-height:1.35;margin:0;max-width:380px;text-wrap:balance}
+#over p.gold{color:var(--warm);font-weight:600}
+#over .btns{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+#over button{font-size:21px;font-weight:600;padding:15px 28px;min-width:240px;border:0;border-radius:14px;background:var(--warm);color:#2a2214;cursor:pointer}
+#over button.quiet{background:none;border:1px solid rgba(255,255,255,.25);color:var(--ink)}
+#over button:active{transform:scale(.97)}
+
+@media (prefers-reduced-motion:reduce){.caught{outline:4px solid #fff;outline-offset:3px}.hook,.drop,.squeeze,.caught,.swap,.crumble,#msg.pop,.lv.next,#left.low{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<section id="map" class="screen" hidden>
+  <button id="langBtn" class="lang"></button>
+  <h1 id="title">Lantern Night</h1>
+  <p id="skyCount"></p>
+  <div id="chapters"></div>
+</section>
+<section id="game" class="screen" hidden>
+  <header>
+    <button class="icon" id="toMap" aria-label="Back to levels">☰</button>
+    <div class="hud"><div id="lvName"></div><div id="goals" aria-live="polite"></div></div>
+    <button class="icon" id="sound" aria-label="Sound">♪</button>
+  </header>
+  <p id="msg" aria-live="polite"></p>
+  <div id="ring" role="group" aria-label="Lantern ring, like a clock face">
+    <div id="pond"></div>
+    <div id="wire"></div>
+    <div id="center"><div id="cur"></div><div class="nextwrap"><span id="nextLbl">Next</span> <span id="nxt"></span></div></div>
+  </div>
+  <p id="left" aria-live="polite"></p>
+</section>
+<div id="over" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+  <h2 id="overTitle"></h2>
+  <div id="overBody"></div>
+  <div class="btns" id="overBtns"></div>
+</div>
+<script>
+/*RULES*/
+// Shared with the level-tuning script: keep this block free of DOM code.
+const N = 12, STONE = 9, LEVELS = 60;
+const BUDGETS = [8, 8, 8, 10, 12, 11, 11, 12, 11, 15, 14, 11, 13, 12, 13, 15, 13, 16, 14, 17, 19, 15, 16, 15, 16, 24, 15, 17, 15, 18, 16, 24, 19, 20, 18, 39, 31, 30, 44, 20, 30, 37, 22, 21, 21, 23, 43, 24, 21, 21, 28, 22, 23, 24, 22, 37, 29, 23, 26, 23]; // tuned by simulation, see tools/tune-levels.js
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function runOf(R, k, c) {
+  const run = [k];
+  for (const d of [1, -1]) {
+    let j = (k + d + N) % N;
+    while (R[j] === c && !run.includes(j)) { run.push(j); j = (j + d + N) % N; }
+  }
+  return run;
+}
+// Hang colour c on hook k. A single lantern caught between it and another c turns c.
+// 3+ of c in a row float away, and any stone touching a lantern that floated away breaks.
+function step(R, k, c) {
+  R = R.slice(); R[k] = c;
+  const flips = [];
+  for (const d of [1, -1]) {
+    const j = (k + d + N) % N, j2 = (k + 2 * d + N) % N;
+    if (R[j] !== null && R[j] !== STONE && R[j] !== c && R[j2] === c) { R[j] = c; flips.push(j); }
+  }
+  const run = runOf(R, k, c);
+  const released = run.length >= 3 ? run : [], broken = [];
+  released.forEach(j => R[j] = null);
+  released.forEach(j => { for (const d of [1, -1]) { const s = (j + d + N) % N; if (R[s] === STONE) { R[s] = null; broken.push(s); } } });
+  return { R, flips, released, broken };
+}
+const isHard = n => n % 5 === 0;
+function levelSpec(n) {
+  const r = mulberry32(n * 7919 + 13), hard = isHard(n);
+  // Shape only: colours, stones and goal grow slowly. The lantern budget (tuned) sets the difficulty.
+  const colors = n <= 10 ? 3 : n <= 35 ? 4 : 5;
+  const stones = n < 4 ? 0 : Math.min(3, 1 + Math.floor((n - 4) / 14) + (hard && n > 4 ? 1 : 0));
+  const prefill = Math.min(5, 2 + Math.floor(n / 12));
+  const goal = Math.min(28, 5 + Math.round(n * 0.35) + (hard ? 2 : 0));
+  const R = Array(N).fill(null);
+  const empties = () => R.map((v, i) => v === null ? i : -1).filter(i => i >= 0);
+  for (let s = 0; s < stones; s++) { const e = empties(); R[e[Math.floor(r() * e.length)]] = STONE; }
+  for (let p = 0, tries = 0; p < prefill && tries < 500; tries++) {
+    const e = empties(), k = e[Math.floor(r() * e.length)], c = Math.floor(r() * colors);
+    R[k] = c;
+    if (runOf(R, k, c).length >= 3) R[k] = null; else p++;
+  }
+  return { n, colors, stones, goal, R, hard, budget: BUDGETS[n - 1] };
+}
+// How a sensible player rates a move.
+function value(res, k, c) {
+  let s = res.broken.length * 4 + res.released.length * 2, e = 0;
+  if (!res.released.length) for (const d of [1, -1]) { const v = res.R[(k + d + N) % N]; if (v === c) s += 1; if (v === STONE) s += 0.4; }
+  for (const v of res.R) if (v === null) e++;
+  return s + e * 0.15;
+}
+// A careful player: also thinks about the "next" lantern.
+function careful(R, c, nxt) {
+  let best = -1e9, bk = -1;
+  for (let k = 0; k < N; k++) {
+    if (R[k] !== null) continue;
+    const r1 = step(R, k, c);
+    let b2 = 0;
+    for (let k2 = 0; k2 < N; k2++) if (r1.R[k2] === null) b2 = Math.max(b2, value(step(r1.R, k2, nxt), k2, nxt));
+    const v = value(r1, k, c) + 0.8 * b2;
+    if (v > best) { best = v; bk = k; }
+  }
+  return bk;
+}
+// Play a level with a known lantern sequence; true on a win.
+function playSeq(spec, seq, bot) {
+  let R = spec.R.slice(), stars = 0, streak = 0;
+  for (let i = 0; i < spec.budget; i++) {
+    if (!R.includes(null)) return false;
+    const c = seq[i], k = bot(R, c, seq[i + 1]), res = step(R, k, c);
+    R = res.R;
+    if (res.released.length) { streak++; stars += res.released.length + streak - 1; } else streak = 0;
+    if (stars >= spec.goal && !R.includes(STONE)) return true;
+  }
+  return false;
+}
+// Deal one attempt's lanterns, re-dealing until a careful player could win with them,
+// so no attempt is ever lost to bad luck alone.
+function deal(spec, rand) {
+  let seq;
+  for (let t = 0; t < 60; t++) {
+    seq = Array.from({ length: spec.budget + 1 }, () => Math.floor(rand() * spec.colors));
+    if (playSeq(spec, seq, careful)) break;
+  }
+  return seq;
+}
+/*END RULES*/
+
+if (location.hash === "#test") {
+  const E = () => Array(N).fill(null), ok = (c, m) => { if (!c) throw new Error("TEST FAILED: " + m); };
+  let R = E(); R[1] = 1; R[2] = 0;
+  let r = step(R, 0, 0); ok(r.flips.join() === "1" && r.released.length === 3, "single sandwich flips and releases");
+  R = E(); R[1] = 1; R[2] = 1; R[3] = 0;
+  r = step(R, 0, 0); ok(r.flips.length === 0 && r.released.length === 0, "two in between do not flip");
+  R = E(); R[11] = 0; R[1] = 0;
+  r = step(R, 0, 0); ok(r.released.sort().join() === "0,1,11" && r.R.every(v => v === null), "run wraps past 12 o'clock");
+  R = E(); R[10] = 2; R[11] = 1; R[1] = 3; R[2] = 2;
+  r = step(R, 0, 2); ok(r.flips.length === 2 && r.released.length === 5, "double sandwich releases 5");
+  R = E(); R[1] = STONE; R[2] = 0;
+  r = step(R, 0, 0); ok(r.flips.length === 0 && r.R[1] === STONE, "stones never change colour");
+  R = E(); R[1] = 0; R[2] = 0; R[3] = STONE; R[11] = STONE; R[6] = STONE;
+  r = step(R, 0, 0); ok(r.broken.sort().join() === "11,3" && r.R[6] === STONE, "only stones touching the release break");
+  for (let n = 1; n <= LEVELS; n++) { const s = levelSpec(n); ok(s.budget > 0 && s.R.filter(v => v === STONE).length === s.stones && s.R.includes(null), "level " + n); }
+  ok(JSON.stringify(levelSpec(7).R) === JSON.stringify(levelSpec(7).R), "levels are the same every time");
+  for (const n of [1, 4, 15, 30, 60]) { const sp = levelSpec(n), q = deal(sp, mulberry32(n)); ok(q.length === sp.budget + 1 && playSeq(sp, q, careful), "dealt level " + n + " is winnable"); }
+  document.title = "TESTS PASSED";
+}
+
+// ---------- storage (may be unavailable; game still works) ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+let P = store.get("ln2-progress", null);
+if (!P || !(P.level >= 1) || !Array.isArray(P.sky)) P = { level: 1, sky: [] };
+let A = store.get("ln2-attempt", null), soundOn = store.get("ln-sound", true);
+let spec = null, busy = false;
+const saveP = () => store.set("ln2-progress", P), saveA = () => store.set("ln2-attempt", A);
+
+// ---------- look ----------
+const T = "︎"; // keep symbols as text, not emoji, on iOS
+const PALETTE = [["#ff5a5f", "♥" + T], ["#ffc53d", "★" + T], ["#4cd47a", "✿" + T], ["#4aa8ff", "●" + T], ["#b98cff", "◆" + T], ["#ff8fcf", "▲" + T]];
+
+const $ = id => document.getElementById(id);
+const ring = $("ring"), root = document.documentElement;
+
+// ---------- words: English and Turkish ----------
+const STR = {
+  en: {
+    title: "Lantern Night", switchTo: "Türkçe",
+    colours: ["red heart", "gold star", "green flower", "blue dot", "purple diamond", "pink triangle"],
+    chapters: ["First Lights", "Stone Garden", "Harbour Lights", "Mountain Path", "Starry Sea", "Moonrise"],
+    intro: {
+      1: "Hang 3 lanterns of one colour side by side. They float up and become stars.",
+      2: "A lantern caught between two of yours changes to your colour.",
+      4: "Grey stones block the ring. Make lanterns float up right next to a stone to break it.",
+      11: "A fourth colour joins the night.",
+      36: "A fifth colour joins the night.",
+    },
+    skyStars: n => `★${T} ${n} stars in your sky`, skyEmpty: "Every lantern you send up becomes a star.",
+    chapter: n => `Chapter ${n}`, level: n => `Level ${n}`, levelCaps: n => `LEVEL ${n}`, hard: "HARD",
+    levelAria: (n, hard, state) => `Level ${n}` + (hard ? ", hard" : "") + (state === "done" ? ", completed" : state === "locked" ? ", locked" : ""),
+    hardNote: "A hard level. Plan carefully!",
+    goal: (g, s) => `Goal: light ★${T} ${g} stars` + (s === 1 ? " and break the stone" : s ? ` and break all ${s} stones` : ""),
+    youHave: b => `You have ${b} lanterns.`,
+    start: "Start", back: "Back", next: "Next",
+    left: n => (n === 1 ? "Last lantern!" : `${n} lanterns left`),
+    caughtOne: (was, c) => `Caught! ${cap(STR.en.colours[was].split(" ")[0])} turns ${STR.en.colours[c].split(" ")[0]}`,
+    caughtBoth: c => `Caught! Both turn ${STR.en.colours[c].split(" ")[0]}`,
+    praise: ["Lovely!", "Beautiful!", "Magnificent!"], combo: n => `Combo ×${n}`,
+    stone1: "Stone broken!", stone2: "Two stones broken!",
+    won: (stars, left) => `You lit ★${T} ${stars} stars` + (left ? ` with ${left} lantern${left > 1 ? "s" : ""} to spare` : " with your very last lantern!"),
+    allDone: "You finished every level!", backToLevels: "Back to levels",
+    hardBeaten: "Hard level beaten!", complete: n => `Level ${n} complete!`,
+    nextLevel: "Next level", levels: "Levels",
+    ringFull: "The ring is full", outOf: "Out of lanterns", close: "So close!", notThisTime: "Not this time.",
+    needed: (st, so) => "You needed " + [st ? `${st} more star${st > 1 ? "s" : ""}` : "", so ? `${so} more stone${so > 1 ? "s" : ""}` : ""].filter(Boolean).join(" and ") + ".",
+    tryAgain: "Try again",
+    leaveQ: "Leave this level?", leaveNote: "Your progress in this level will be lost.", keepPlaying: "Keep playing", leave: "Leave",
+    sound: "Sound", ringAria: "Lantern ring, like a clock face",
+    slotAria: (h, what) => `${h} o'clock: ${what}`, emptyAria: "empty, tap to hang lantern", stoneAria: "stone", lanternAria: c => `${STR.en.colours[c]} lantern`,
+    goalsAria: (a, g, sl) => `Stars ${a} of ${g}` + (sl === null ? "" : `, stones left ${sl}`),
+  },
+  tr: {
+    title: "Fener Gecesi", switchTo: "English",
+    colours: ["kırmızı kalp", "sarı yıldız", "yeşil çiçek", "mavi nokta", "mor elmas", "pembe üçgen"],
+    toColour: ["kırmızıya", "sarıya", "yeşile", "maviye", "mora", "pembeye"], // "-e/-a" form for "turns <colour>"
+    chapters: ["İlk Işıklar", "Taş Bahçe", "Liman Işıkları", "Dağ Yolu", "Yıldızlı Deniz", "Ay Doğuşu"],
+    intro: {
+      1: "Aynı renkten 3 feneri yan yana as. Havalanıp yıldız olurlar.",
+      2: "Senin iki fenerinin arasında kalan fener senin rengine döner.",
+      4: "Gri taşlar halkayı kapatır. Bir taşı kırmak için hemen yanındaki fenerleri uçur.",
+      11: "Geceye dördüncü bir renk katılıyor.",
+      36: "Geceye beşinci bir renk katılıyor.",
+    },
+    skyStars: n => `Gökyüzünde ★${T} ${n} yıldızın var`, skyEmpty: "Uçurduğun her fener bir yıldız olur.",
+    chapter: n => `Bölüm ${n}`, level: n => `Seviye ${n}`, levelCaps: n => `SEVİYE ${n}`, hard: "ZOR",
+    levelAria: (n, hard, state) => `Seviye ${n}` + (hard ? ", zor" : "") + (state === "done" ? ", tamamlandı" : state === "locked" ? ", kilitli" : ""),
+    hardNote: "Zor bir seviye. Dikkatli planla!",
+    goal: (g, s) => `Hedef: ★${T} ${g} yıldız yak` + (s === 1 ? " ve taşı kır" : s ? ` ve ${s} taşın hepsini kır` : ""),
+    youHave: b => `${b} fenerin var.`,
+    start: "Başla", back: "Geri", next: "Sıradaki",
+    left: n => (n === 1 ? "Son fener!" : `${n} fener kaldı`),
+    caughtOne: (was, c) => `Yakalandı! ${cap(STR.tr.colours[was].split(" ")[0])}, ${STR.tr.toColour[c]} döndü`,
+    caughtBoth: c => `Yakalandı! İkisi de ${STR.tr.toColour[c]} döndü`,
+    praise: ["Güzel!", "Harika!", "Muhteşem!"], combo: n => `Kombo ×${n}`,
+    stone1: "Taş kırıldı!", stone2: "İki taş kırıldı!",
+    won: (stars, left) => (left ? `★${T} ${stars} yıldız yaktın, ${left} fenerin arttı` : `Son fenerinle ★${T} ${stars} yıldız yaktın!`),
+    allDone: "Tüm seviyeleri bitirdin!", backToLevels: "Seviyelere dön",
+    hardBeaten: "Zor seviyeyi geçtin!", complete: n => `Seviye ${n} tamam!`,
+    nextLevel: "Sonraki seviye", levels: "Seviyeler",
+    ringFull: "Halka doldu", outOf: "Fenerin bitti", close: "Çok yaklaştın!", notThisTime: "Bu sefer olmadı.",
+    needed: (st, so) => [st ? `${st} yıldız` : "", so ? `${so} taş` : ""].filter(Boolean).join(" ve ") + " daha gerekiyordu.",
+    tryAgain: "Tekrar dene",
+    leaveQ: "Seviyeden çıkılsın mı?", leaveNote: "Bu seviyedeki ilerlemen kaybolacak.", keepPlaying: "Oynamaya devam", leave: "Çık",
+    sound: "Ses", ringAria: "Saat kadranı gibi fener halkası",
+    slotAria: (h, what) => `Saat ${h}: ${what}`, emptyAria: "boş, fener asmak için dokun", stoneAria: "taş", lanternAria: c => `${STR.tr.colours[c]} fener`,
+    goalsAria: (a, g, sl) => `Yıldız ${a}/${g}` + (sl === null ? "" : `, kalan taş ${sl}`),
+  },
+};
+const cap = w => w.charAt(0).toLocaleUpperCase(lang) + w.slice(1);
+// Language is shared with Mert Hub through the "hub-lang" key.
+let lang = store.get("hub-lang", /^tr\b/i.test(navigator.language || "") ? "tr" : "en");
+if (!STR[lang]) lang = "en";
+let tx = STR[lang];
+function applyLang() {
+  tx = STR[lang];
+  document.documentElement.lang = lang;
+  document.title = tx.title;
+  $("title").textContent = tx.title;
+  $("langBtn").textContent = tx.switchTo;
+  $("nextLbl").textContent = tx.next;
+  $("toMap").setAttribute("aria-label", tx.backToLevels);
+  $("sound").setAttribute("aria-label", tx.sound);
+  ring.setAttribute("aria-label", tx.ringAria);
+}
+const hour = k => (k === 0 ? 12 : k);
+const slotEls = [...Array(N)].map((_, k) => {
+  const b = document.createElement("button");
+  b.className = "slot"; b.onclick = () => tap(k);
+  ring.appendChild(b); return b;
+});
+function lanternEl(v, size) {
+  const d = document.createElement("div");
+  d.className = "lan" + (size ? " " + size : "");
+  d.style.setProperty("--c", PALETTE[v][0]);
+  d.textContent = PALETTE[v][1];
+  return d;
+}
+function drawSlot(k, anim) {
+  const v = A.R[k], el = slotEls[k];
+  let child;
+  if (v === null) { child = document.createElement("span"); child.className = "hook"; }
+  else if (v === STONE) { child = document.createElement("div"); child.className = "stone"; }
+  else child = lanternEl(v);
+  if (anim) child.classList.add(anim);
+  el.replaceChildren(child);
+  el.setAttribute("aria-label", tx.slotAria(hour(k), v === null ? tx.emptyAria : v === STONE ? tx.stoneAria : tx.lanternAria(v)));
+}
+const stonesLeft = () => A.R.filter(v => v === STONE).length;
+function drawHud(swap) {
+  $("lvName").textContent = tx.levelCaps(A.n) + (spec.hard ? "  ·  " + tx.hard : "");
+  const starsMet = A.stars >= spec.goal, sl = stonesLeft();
+  $("goals").innerHTML =
+    `<span class="${starsMet ? "met" : "gstar"}">★${T} ${starsMet ? "✓" : `${A.stars}/${spec.goal}`}</span>` +
+    (spec.stones ? `<span class="${sl ? "gstone" : "met"}"><i class="ministone"></i> ${sl ? sl : "✓"}</span>` : "");
+  $("goals").setAttribute("aria-label", tx.goalsAria(A.stars, spec.goal, spec.stones ? sl : null));
+  const cur = lanternEl(A.cur, "big");
+  if (swap) cur.classList.add("swap");
+  $("cur").replaceChildren(cur); $("nxt").replaceChildren(lanternEl(A.nxt, "small"));
+  $("sound").classList.toggle("off", !soundOn);
+  $("left").textContent = tx.left(A.left);
+  $("left").classList.toggle("low", A.left <= 3);
+  const empty = A.R.filter(v => v === null).length;
+  ring.classList.toggle("danger", empty > 0 && empty <= 2);
+}
+function drawAll() { for (let k = 0; k < N; k++) drawSlot(k); drawHud(); }
+const chapterOf = n => Math.ceil(n / 10);
+const tint = n => { root.className = "c" + chapterOf(n); };
+
+function layout() {
+  const D = Math.floor(Math.min(innerWidth - 32, innerHeight * 0.5, 480));
+  const L = Math.round(D * 0.165), r = D / 2 - L * 0.66;
+  ring.style.width = ring.style.height = D + "px";
+  root.style.setProperty("--L", L + "px");
+  root.style.setProperty("--Lb", Math.round(L * 1.45) + "px");
+  root.style.setProperty("--Ls", Math.round(L * 0.6) + "px");
+  slotEls.forEach((el, k) => {
+    const a = (k * 30 - 90) * Math.PI / 180;
+    el.style.left = D / 2 + r * Math.cos(a) + "px";
+    el.style.top = D / 2 + r * Math.sin(a) + "px";
+  });
+  const w = $("wire").style; w.left = w.top = D / 2 - r + "px"; w.width = w.height = 2 * r + "px";
+  drawSky();
+}
+
+// ---------- sky: every lantern that floats away becomes a star, kept forever ----------
+const sky = $("sky"), g = sky.getContext("2d");
+const hash = (i, s) => { const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return x - Math.floor(x); };
+const skyPos = i => [0.04 + 0.92 * hash(i, 1), 0.02 + 0.36 * hash(i, 2)];
+function drawSky() {
+  const dpr = devicePixelRatio || 1, W = innerWidth, H = innerHeight;
+  sky.width = W * dpr; sky.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = "rgba(255,255,255,.35)";
+  for (let i = 0; i < 70; i++) { g.beginPath(); g.arc(hash(i, 7) * W, hash(i, 8) * H * 0.7, 0.9, 0, 7); g.fill(); }
+  P.sky.forEach((v, i) => {
+    const [x, y] = skyPos(i), col = (PALETTE[v] || PALETTE[1])[0];
+    g.shadowColor = col; g.shadowBlur = 10; g.fillStyle = col;
+    g.beginPath(); g.arc(x * W, y * H, 2.2 + hash(i, 3) * 1.6, 0, 7); g.fill();
+  });
+  g.shadowBlur = 0;
+}
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function floatUp(k, v, n) {
+  const from = slotEls[k].firstChild.getBoundingClientRect();
+  const el = lanternEl(v); el.classList.add("flying");
+  el.style.left = from.left + "px"; el.style.top = from.top + "px";
+  document.body.appendChild(el);
+  const [px, py] = skyPos(P.sky.length + n);
+  const dx = px * innerWidth - (from.left + from.width / 2), dy = py * innerHeight - (from.top + from.height / 2);
+  el.animate([
+    { transform: "translate(0,0) scale(1)" },
+    { transform: `translate(${dx * 0.35}px,${dy * 0.5}px) scale(.8) rotate(${n % 2 ? 6 : -6}deg)`, offset: 0.45 },
+    { transform: `translate(${dx}px,${dy}px) scale(.08)`, opacity: 0.4 },
+  ], { duration: reduced ? 300 : 1500 + n * 140, easing: "cubic-bezier(.35,0,.45,1)" }).onfinish = () => {
+    el.remove();
+    P.sky.push(v);
+    if (P.sky.length > 600) P.sky.shift(); // shortcut: sky keeps the latest 600 stars, plenty for a phone screen
+    drawSky(); saveP();
+  };
+}
+
+// ---------- sound & touch feedback ----------
+let ac;
+const note = i => 261.63 * 2 ** ([0, 2, 4, 7, 9][i % 5] / 12 + Math.floor(Math.min(i, 14) / 5));
+function tone(freqs, dur, vol, gap) {
+  if (!soundOn) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    ac.resume();
+    freqs.forEach((f, i) => {
+      const t = ac.currentTime + i * gap, o = ac.createOscillator(), v = ac.createGain();
+      o.type = "triangle"; o.frequency.value = f;
+      v.gain.setValueAtTime(0.0001, t);
+      v.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+      v.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(v).connect(ac.destination); o.start(t); o.stop(t + dur + 0.05);
+    });
+  } catch {}
+}
+const sfx = {
+  place: () => tone([196], 0.14, 0.2, 0),
+  flip: () => tone([587, 784], 0.12, 0.12, 0.06),
+  crumble: () => tone([110, 98], 0.18, 0.25, 0.05),
+  release: (n, streak) => tone([...Array(n)].map((_, i) => note(i + streak * 2 + 2)), 0.35, 0.16, 0.09),
+  win: () => tone([note(5), note(7), note(9), note(10), note(12)], 0.6, 0.13, 0.12),
+  lose: () => tone([note(4), note(2), note(0)], 0.6, 0.14, 0.28),
+};
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
+
+// ---------- messages & dialogs ----------
+let msgTimer;
+function say(text, ms = 1600) {
+  const m = $("msg");
+  m.textContent = text; m.classList.remove("pop"); void m.offsetWidth; m.classList.add("pop");
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => { m.textContent = ""; m.classList.remove("pop"); }, ms);
+}
+// Pauses stay full length even with reduced motion: they give the player time to see what changed.
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function modal(title, lines, buttons) {
+  $("overTitle").textContent = title;
+  $("overBody").replaceChildren(...lines.map(([text, cls]) => { const p = document.createElement("p"); p.textContent = text; if (cls) p.className = cls; return p; }));
+  $("overBtns").replaceChildren(...buttons.map(([label, fn, quiet]) => {
+    const b = document.createElement("button"); b.textContent = label; if (quiet) b.className = "quiet";
+    b.onclick = () => { $("over").classList.remove("show"); fn(); }; return b;
+  }));
+  $("over").classList.add("show");
+  $("overBtns").firstChild.focus({ preventScroll: true });
+}
+
+// ---------- map ----------
+function showMap() {
+  A = null; saveA();
+  $("game").hidden = true; $("map").hidden = false;
+  tint(Math.min(P.level, LEVELS));
+  $("skyCount").textContent = P.sky.length ? tx.skyStars(P.sky.length) : tx.skyEmpty;
+  const wrap = $("chapters"); wrap.replaceChildren();
+  for (let c = 0; c < LEVELS / 10; c++) {
+    const sec = document.createElement("div"); sec.className = "chapter";
+    sec.innerHTML = `<h2><small>${tx.chapter(c + 1)}</small>${tx.chapters[c]}</h2>`;
+    const grid = document.createElement("div"); grid.className = "levels";
+    for (let n = c * 10 + 1; n <= c * 10 + 10; n++) {
+      const b = document.createElement("button");
+      b.className = "lv" + (n < P.level ? " done" : n === P.level ? " next" : "") + (isHard(n) ? " hard" : "");
+      b.textContent = n; b.disabled = n > P.level; b.dataset.hard = tx.hard;
+      b.setAttribute("aria-label", tx.levelAria(n, isHard(n), n < P.level ? "done" : n > P.level ? "locked" : ""));
+      b.onclick = () => levelCard(n);
+      grid.appendChild(b);
+    }
+    sec.appendChild(grid); wrap.appendChild(sec);
+  }
+  const next = wrap.querySelector(".lv.next");
+  if (next) next.scrollIntoView({ block: "center" });
+}
+function levelCard(n) {
+  const s = levelSpec(n), lines = [];
+  if (tx.intro[n]) lines.push([tx.intro[n]]);
+  if (s.hard) lines.push([tx.hardNote]);
+  lines.push([tx.goal(s.goal, s.stones), "gold"]);
+  lines.push([tx.youHave(s.budget)]);
+  modal(tx.level(n), lines, [[tx.start, () => startLevel(n)], [tx.back, () => {}, true]]);
+}
+
+// ---------- a level ----------
+function startLevel(n) {
+  spec = levelSpec(n);
+  const seq = deal(spec, Math.random);
+  A = { n, R: spec.R.slice(), seq, i: 0, cur: seq[0], nxt: seq[1], stars: 0, streak: 0, left: spec.budget };
+  saveA(); openGame();
+}
+function openGame() {
+  spec = levelSpec(A.n); busy = false;
+  $("map").hidden = true; $("game").hidden = false;
+  tint(A.n); layout(); drawAll();
+  $("msg").textContent = "";
+}
+async function tap(k) {
+  if (busy || !A || A.R[k] !== null) return;
+  busy = true;
+  const c = A.cur, res = step(A.R, k, c);
+  A.left--;
+  A.R[k] = c; drawSlot(k, "drop"); sfx.place(); buzz(10);
+  if (res.flips.length) {
+    // Make the colour change impossible to miss: old colour squeezes shut, new colour pops open, then a pause.
+    await sleep(300);
+    const was = [...new Set(res.flips.map(j => A.R[j]))];
+    res.flips.forEach(j => slotEls[j].firstChild.classList.add("squeeze"));
+    await sleep(220);
+    res.flips.forEach(j => { A.R[j] = c; drawSlot(j, "caught"); });
+    sfx.flip(); buzz(20);
+    say(res.flips.length > 1 ? tx.caughtBoth(c) : tx.caughtOne(was[0], c), 1500);
+  }
+  if (res.released.length) {
+    await sleep(res.flips.length ? 1100 : 320);
+    A.streak++;
+    res.released.forEach((j, i) => floatUp(j, c, i));
+    res.released.forEach(j => { A.R[j] = null; drawSlot(j); });
+    const gain = res.released.length + (A.streak - 1);
+    let text = tx.praise[Math.min(res.released.length, 5) - 3];
+    if (A.streak > 1) text += "  " + tx.combo(A.streak);
+    A.stars += gain;
+    sfx.release(res.released.length, A.streak); buzz(35);
+    if (res.broken.length) {
+      await sleep(200);
+      res.broken.forEach(j => slotEls[j].firstChild.classList.add("crumble"));
+      sfx.crumble(); buzz(60);
+      text = res.broken.length > 1 ? tx.stone2 : tx.stone1;
+      await sleep(430);
+      res.broken.forEach(j => { A.R[j] = null; drawSlot(j); });
+    }
+    say(text);
+  } else A.streak = 0;
+  A.R = res.R;
+  A.i++; A.cur = A.nxt; A.nxt = A.seq[A.i + 1] ?? A.cur;
+  saveA(); drawHud(true);
+  // Once the level is decided the ring stays locked until the result dialog, so no extra lantern can be spent.
+  const won = A.stars >= spec.goal && !stonesLeft();
+  if (won) return setTimeout(winLevel, 900);
+  if (A.left === 0 || !A.R.includes(null)) return setTimeout(loseLevel, 700);
+  busy = false;
+}
+function winLevel() {
+  const n = A.n, left = A.left, stars = A.stars;
+  P.level = Math.max(P.level, n + 1); saveP();
+  A = null; saveA();
+  sfx.win(); buzz([40, 60, 40]);
+  const lines = [[tx.won(stars, left), "gold"]];
+  if (n === LEVELS) return modal(tx.allDone, lines, [[tx.backToLevels, showMap]]);
+  modal(isHard(n) ? tx.hardBeaten : tx.complete(n), lines, [[tx.nextLevel, () => levelCard(n + 1)], [tx.levels, showMap, true]]);
+}
+function loseLevel() {
+  const n = A.n, needStars = Math.max(0, spec.goal - A.stars), sl = stonesLeft();
+  const full = A.R.includes(null) ? false : true;
+  sfx.lose();
+  const close = needStars + sl * 3 <= 4;
+  A = null; saveA();
+  modal(full ? tx.ringFull : tx.outOf, [
+    [close ? tx.close : tx.notThisTime, "gold"],
+    [tx.needed(needStars, sl)],
+  ], [[tx.tryAgain, () => startLevel(n)], [tx.levels, showMap, true]]);
+}
+
+// ---------- buttons ----------
+$("sound").onclick = () => { soundOn = !soundOn; store.set("ln-sound", soundOn); drawHud(); tone([note(7)], 0.2, 0.15, 0); };
+$("toMap").onclick = () => modal(tx.leaveQ, [[tx.leaveNote]], [[tx.keepPlaying, () => {}], [tx.leave, showMap, true]]);
+$("langBtn").onclick = () => { lang = lang === "tr" ? "en" : "tr"; store.set("hub-lang", lang); applyLang(); showMap(); };
+document.addEventListener("contextmenu", e => e.preventDefault());
+addEventListener("resize", () => { if (!$("game").hidden) layout(); else drawSky(); });
+
+// ---------- start: resume an unfinished level, otherwise the map ----------
+const resumable = A && A.n >= 1 && A.n <= LEVELS && Array.isArray(A.seq) && Array.isArray(A.R) && A.R.length === N && A.R.includes(null) && A.left > 0;
+applyLang();
+drawSky();
+if (resumable) openGame(); else { showMap(); if (P.level === 1 && !P.sky.length) levelCard(1); }
+</script>
+</body>
+</html>
