@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bazaar Scales">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1a1d2b">
+<title>Bazaar Scales</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap">
+<style>
+/* Layout: one phone screen. Score on top, combo meter, a hanging market scale with four pans, the item in your hand below. */
+:root{
+  color-scheme:dark;
+  padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);
+  --bg:#1a1d2b; --ink:#eef0f4; --dim:#a7adc2; --warm:#ecd08f; --line:rgba(255,255,255,.2); --brass:#c9a86a; --danger:#f0a08f;
+  --body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --arcade:"Pixelify Sans",var(--body);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--body);overflow:hidden;overscroll-behavior:none}
+button{font:inherit;color:inherit}
+#app{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;padding:8px 12px}
+header{width:100%;max-width:520px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.scores{text-align:center;flex:1}
+#score{font-family:var(--arcade);font-size:46px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+#best{font-family:var(--arcade);font-size:18px;color:var(--warm);margin-top:4px}
+.icon{width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:none;font-size:24px;display:grid;place-items:center;cursor:pointer;position:relative;flex:none}
+.icon:active{transform:scale(.94)}
+.icon:focus-visible,#over button:focus-visible{outline:3px solid var(--warm);outline-offset:3px}
+#sound.off{opacity:.45}
+#sound.off::after{content:"";position:absolute;width:30px;height:2px;background:var(--ink);transform:rotate(-45deg)}
+
+#status{min-height:58px;display:grid;place-items:center;text-align:center}
+#hint{font-size:18px;line-height:1.35;margin:0;max-width:440px;color:var(--dim);white-space:pre-line}
+#combo{display:flex;align-items:center;gap:12px;font-family:var(--arcade);font-size:26px;font-weight:600;color:var(--warm)}
+#combo.bump{animation:bump .35s ease-out}
+@keyframes bump{40%{transform:scale(1.2)}}
+.dots{display:flex;gap:6px}
+.dots i{width:12px;height:12px;border-radius:50%;border:2px solid var(--warm)}
+.dots i.on{background:var(--warm)}
+
+#stage{position:relative;width:min(100%,520px)}
+#scale{display:block;width:100%;height:auto;overflow:visible}
+#scale text{font-family:var(--arcade)}
+.hit{fill:transparent;cursor:pointer}
+.pan.deny{animation:deny .4s}
+@keyframes deny{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+.sold{animation:sold .45s ease-in forwards}
+@keyframes sold{to{transform:translateY(-30px);opacity:0}}
+#msg{position:absolute;left:0;right:0;top:46%;text-align:center;pointer-events:none;font-family:var(--arcade);font-size:32px;font-weight:700;line-height:1.2;color:var(--warm);text-shadow:0 2px 0 #000,0 0 12px rgba(0,0,0,.7);opacity:0;white-space:pre-line}
+#msg.show{opacity:1;animation:msg 1s ease-out}
+#msg.warn{color:var(--danger)}
+@keyframes msg{0%{opacity:0;transform:translateY(8px)}15%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}
+
+#hand{display:flex;align-items:center;justify-content:center;gap:22px;min-height:96px}
+.item{display:grid;place-items:center;border-radius:50%;font-family:var(--arcade);font-weight:700;color:#241c10;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2),inset 0 3px 0 rgba(255,255,255,.25)}
+#cur .item{width:76px;height:76px;font-size:30px}
+#nxt .item{width:40px;height:40px;font-size:17px}
+#cur{display:flex;align-items:center;gap:12px}
+#curName{font-family:var(--arcade);font-size:20px;line-height:1.25}
+#curName small{display:block;font-family:var(--body);font-size:15px;color:var(--dim)}
+.nextwrap{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:16px}
+
+#over{position:fixed;inset:0;background:rgba(10,12,22,.95);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:10;text-align:center;padding:24px}
+#over.show{display:flex}
+#over h2{font-family:var(--arcade);font-size:32px;font-weight:700;margin:0;text-wrap:balance}
+#over p{font-size:20px;margin:0;max-width:380px;text-wrap:balance}
+#over p.gold{color:var(--warm);font-weight:600}
+#over .btns{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+#over button{font-family:var(--arcade);font-size:21px;font-weight:600;padding:15px 28px;min-width:240px;border:0;border-radius:14px;background:var(--warm);color:#2a2214;cursor:pointer}
+#over button.quiet{background:none;border:1px solid var(--line);color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.pan.deny,.sold,#msg.show,#combo.bump{animation:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button class="icon" id="restart">↻</button>
+    <div class="scores"><div id="score">0</div><div id="best"></div></div>
+    <button class="icon" id="sound">♪</button>
+  </header>
+  <div id="status" aria-live="polite">
+    <p id="hint"></p>
+    <div id="combo" hidden><span id="comboText"></span><span class="dots" id="comboDots"></span></div>
+  </div>
+  <div id="stage"><svg id="scale" viewBox="0 0 400 300" role="group"></svg><div id="msg" aria-live="polite"></div></div>
+  <div id="hand">
+    <div id="cur"><span id="curItem"></span><span id="curName"></span></div>
+    <div class="nextwrap"><span id="nextLbl"></span><span id="nxt"></span></div>
+  </div>
+</div>
+<div id="over" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+  <h2 id="overTitle"></h2>
+  <div id="overBody"></div>
+  <div class="btns" id="overBtns"></div>
+</div>
+<script>
+/*RULES*/
+// Shared with the tuning script (tools/tune-scales.js): keep this block free of DOM code.
+// Four pans: 0 and 1 hang from the left arm, 2 and 3 from the right arm.
+const PANS = 4, CAP = 6, COMBO_KEEP = 2;
+const SUB_LIMIT = 7, MAIN_LIMIT = 9; // most a small arm / the main beam may lean (kg); tuned with tools/tune-scales.js
+const ITEMS = [ // weight in kg, and the score at which it starts to appear
+  { w: 1, at: 0 }, { w: 2, at: 0 }, { w: 3, at: 0 }, { w: 4, at: 400 }, { w: 5, at: 1200 },
+];
+const RAMP_SCORE = 4000;
+const panWeight = p => p.reduce((s, t) => s + ITEMS[t].w, 0);
+function tilts(pans) {
+  const w = pans.map(panWeight);
+  return { left: w[1] - w[0], right: w[3] - w[2], main: w[2] + w[3] - w[0] - w[1] };
+}
+function balanced(pans) {
+  const t = tilts(pans);
+  return Math.abs(t.left) <= SUB_LIMIT && Math.abs(t.right) <= SUB_LIMIT && Math.abs(t.main) <= MAIN_LIMIT;
+}
+// Put item type t on pan i. Three of the same item in one pan are sold. The move is only
+// allowed if, after any sale, the pan has room and every beam is within its limit.
+function put(pans, i, t) {
+  if (pans[i].length >= CAP) return null;
+  const next = pans.map(p => p.slice());
+  next[i].push(t);
+  let sold = 0;
+  if (next[i].filter(x => x === t).length >= 3) { let n = 3; next[i] = next[i].filter(x => x !== t || n-- <= 0); sold = 3; }
+  if (!balanced(next)) return null;
+  return { pans: next, sold };
+}
+const legalPans = (pans, t) => [0, 1, 2, 3].filter(i => put(pans, i, t));
+function comboStep(combo, left, sold) {
+  if (sold) return [combo + 1, COMBO_KEEP];
+  if (!combo || left <= 1) return [0, 0];
+  return [combo, left - 1];
+}
+const saleScore = (t, combo) => 10 * ITEMS[t].w * 3 * combo;
+// Heavier items come more often as the score grows.
+function drawItem(rand, score) {
+  const d = Math.min(1, score / RAMP_SCORE);
+  const odds = ITEMS.map((it, i) => (score >= it.at ? [4, 3.5, 3, 2.5, 2][i] * (i >= 2 ? 1 + 1.5 * d : 1 - 0.4 * d) : 0));
+  let x = rand() * odds.reduce((a, b) => a + b);
+  for (let i = 0; i < odds.length; i++) if ((x -= odds[i]) < 0) return i;
+  return 0;
+}
+/*END RULES*/
+
+if (location.hash === "#test") {
+  const ok = (c, m) => { if (!c) throw new Error("TEST FAILED: " + m); };
+  const E = () => [[], [], [], []];
+  ok(put(E(), 0, 2) && put(E(), 0, 2).sold === 0, "a melon fits on an empty scale");
+  let p = E(); p[0] = [2, 2]; // two melons: 6 kg on one pan of the left arm
+  ok(put(p, 0, 0) && !put(p, 0, 1), "a small arm can lean 7 kg, not 8");
+  ok(put(p, 1, 1), "the other pan of that arm balances it");
+  p = E(); p[0] = [2, 2]; p[1] = [2]; // left arm 6 and 3: lean 3
+  const r = put(p, 0, 2);
+  ok(r && r.sold === 3 && r.pans[0].length === 0, "three melons in one pan are sold");
+  p = E(); p[0] = [4, 4]; p[1] = [4]; p[2] = [4]; p[3] = [4]; // a 3rd watermelon would make 15 vs 5 kg
+  ok(put(p, 0, 4) && put(p, 0, 4).sold === 3, "a sale can rescue a move that would otherwise tip");
+  p = E(); p[3] = [0, 0, 1, 1, 0, 1].map(x => x % 2); ok(!put(p, 3, 2), "full pans take nothing more");
+  ok(comboStep(0, 0, 3).join() === "1,2" && comboStep(1, 2, 0).join() === "1,1" && comboStep(1, 1, 0).join() === "0,0", "combo rules");
+  ok(saleScore(2, 2) === 180, "sale score");
+  window.TESTS_PASSED = true;
+}
+
+// ---------- words ----------
+const STR = {
+  en: {
+    title: "Bazaar Scales", best: n => `Best ${n}`,
+    hint: "Tap a pan to hang your item.\n3 of the same in one pan are sold.",
+    names: ["Apple", "Orange", "Melon", "Eggplant", "Watermelon"],
+    kg: n => `${n} kg`, next: "Next",
+    sold: n => `Sold! +${n}`, combo: n => `Combo ×${n}`, comboAria: (n, left) => `Combo ×${n}, ${left} moves to keep it`,
+    tip: "That would tip\nthe scale!", full: "This pan is full",
+    overTitle: "No safe spot left", overWhy: name => `No pan can take the ${name.toLowerCase()} without tipping or overflowing.`,
+    yourScore: n => `Your score: ${n}`, newBest: "★ New best score! ★", bestIs: n => `Best: ${n}`,
+    bestCombo: n => `Best combo this game: ×${n}`, playAgain: "Play again",
+    restartQ: "Start a new game?", scoreNow: n => `Your score now: ${n}`, yesNew: "Yes, new game", keep: "Keep playing",
+    newGame: "New game", sound: "Sound", panAria: (i, kg, n) => `Pan ${i + 1}: ${kg} kg, ${n} items`,
+    sides: ["left", "left", "right", "right"],
+  },
+  tr: {
+    title: "Pazar Terazisi", best: n => `En iyi ${n}`,
+    hint: "Ürünü asmak için bir kefeye dokun.\nAynı kefede 3 aynı ürün satılır.",
+    names: ["Elma", "Portakal", "Kavun", "Patlıcan", "Karpuz"],
+    kg: n => `${n} kg`, next: "Sıradaki",
+    sold: n => `Satıldı! +${n}`, combo: n => `Kombo ×${n}`, comboAria: (n, left) => `Kombo ×${n}, korumak için ${left} hamle`,
+    tip: "Bu, teraziyi\ndevirir!", full: "Bu kefe dolu",
+    overTitle: "Güvenli yer kalmadı", overWhy: name => `${name} için uygun kefe kalmadı: ya dolu ya da terazi devrilir.`,
+    yourScore: n => `Puanın: ${n}`, newBest: "★ Yeni rekor! ★", bestIs: n => `En iyi: ${n}`,
+    bestCombo: n => `Bu oyunun en iyi kombosu: ×${n}`, playAgain: "Tekrar oyna",
+    restartQ: "Yeni oyun başlasın mı?", scoreNow: n => `Şu anki puanın: ${n}`, yesNew: "Evet, yeni oyun", keep: "Oynamaya devam",
+    newGame: "Yeni oyun", sound: "Ses", panAria: (i, kg, n) => `Kefe ${i + 1}: ${kg} kg, ${n} ürün`,
+  },
+};
+const COLORS = ["#e86a6a", "#e8956a", "#e9c46a", "#a98bd6", "#6cc08b"];
+
+// ---------- state ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+let lang = store.get("hub-lang", /^tr\b/i.test(navigator.language || "") ? "tr" : "en");
+if (!STR[lang]) lang = "en";
+const tx = STR[lang];
+let S = store.get("bs-state", null);
+let best = store.get("bs-best", 0), soundOn = store.get("bs-sound", true);
+let busy = false, over = false;
+const save = () => store.set("bs-state", S);
+const rand = Math.random;
+function newGame() {
+  S = { pans: [[], [], [], []], cur: drawItem(rand, 0), nxt: drawItem(rand, 0), score: 0, combo: 0, comboLeft: 0, maxCombo: 0 };
+  over = false; busy = false;
+  $("over").classList.remove("show");
+  save(); render(true);
+}
+
+// ---------- DOM ----------
+const $ = id => document.getElementById(id);
+document.documentElement.lang = lang;
+document.title = tx.title;
+$("restart").setAttribute("aria-label", tx.newGame);
+$("sound").setAttribute("aria-label", tx.sound);
+$("hint").textContent = tx.hint;
+$("nextLbl").textContent = tx.next;
+
+const NS = "http://www.w3.org/2000/svg";
+function svg(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const SV = $("scale");
+// Scale geometry (viewBox 400×300): main pivot, arm lengths, string lengths.
+const P = [200, 52], ARM = 106, SUBSTR = 56, SUBARM = 52, PANSTR = 70;
+svg("rect", { x: 170, y: 286, width: 60, height: 10, rx: 4, fill: "#5b4a33" }, SV);
+svg("line", { x1: 200, y1: 52, x2: 200, y2: 288, stroke: "#5b4a33", "stroke-width": 8, "stroke-linecap": "round" }, SV);
+const mainBeam = svg("line", { "stroke-width": 7, "stroke-linecap": "round" }, SV);
+svg("circle", { cx: 200, cy: 52, r: 7, fill: "#8a7350" }, SV);
+const subStr = [0, 1].map(() => svg("line", { stroke: "#8a7350", "stroke-width": 2 }, SV));
+const subBeam = [0, 1].map(() => svg("line", { "stroke-width": 5, "stroke-linecap": "round" }, SV));
+const pans = [0, 1, 2, 3].map(i => {
+  const g = svg("g", { class: "pan" }, SV);
+  const s1 = svg("line", { stroke: "#8a7350", "stroke-width": 1.5 }, g), s2 = svg("line", { stroke: "#8a7350", "stroke-width": 1.5 }, g);
+  const bowl = svg("path", { fill: "#c9a86a", stroke: "#8a7350", "stroke-width": 1.5 }, g);
+  const items = svg("g", {}, g);
+  const label = svg("text", { "text-anchor": "middle", "font-size": 15, fill: "#a7adc2" }, g);
+  const hit = svg("rect", { class: "hit", width: 100, height: 120, rx: 14, role: "button", tabindex: 0 }, g);
+  hit.addEventListener("click", () => tap(i));
+  hit.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tap(i); } });
+  return { g, s1, s2, bowl, items, label, hit, x: 0, y: 0 };
+});
+
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const MAXDEG = 14;
+const ang = { main: 0, left: 0, right: 0 }, target = { main: 0, left: 0, right: 0 };
+const rot = (cx, cy, dx, dy, a) => [cx + dx * Math.cos(a) - dy * Math.sin(a), cy + dx * Math.sin(a) + dy * Math.cos(a)];
+const beamColor = ratio => (ratio < 0.5 ? "#c9a86a" : ratio < 0.85 ? "#e9a85a" : "#f0806f");
+function drawScale() {
+  const t = tilts(S.pans);
+  const lim = { main: MAIN_LIMIT, left: SUB_LIMIT, right: SUB_LIMIT };
+  const toRad = d => d * Math.PI / 180;
+  const a = { main: toRad(ang.main), left: toRad(ang.left), right: toRad(ang.right) };
+  const L = rot(P[0], P[1], -ARM, 0, a.main), R = rot(P[0], P[1], ARM, 0, a.main);
+  mainBeam.setAttribute("x1", L[0]); mainBeam.setAttribute("y1", L[1]); mainBeam.setAttribute("x2", R[0]); mainBeam.setAttribute("y2", R[1]);
+  mainBeam.setAttribute("stroke", beamColor(Math.abs(t.main) / lim.main));
+  [[L, "left"], [R, "right"]].forEach(([end, side], k) => {
+    const sp = [end[0], end[1] + SUBSTR];
+    subStr[k].setAttribute("x1", end[0]); subStr[k].setAttribute("y1", end[1]); subStr[k].setAttribute("x2", sp[0]); subStr[k].setAttribute("y2", sp[1]);
+    const e1 = rot(sp[0], sp[1], -SUBARM, 0, a[side]), e2 = rot(sp[0], sp[1], SUBARM, 0, a[side]);
+    subBeam[k].setAttribute("x1", e1[0]); subBeam[k].setAttribute("y1", e1[1]); subBeam[k].setAttribute("x2", e2[0]); subBeam[k].setAttribute("y2", e2[1]);
+    subBeam[k].setAttribute("stroke", beamColor(Math.abs(t[side]) / lim[side]));
+    [e1, e2].forEach((e, j) => {
+      const pn = pans[k * 2 + j], x = e[0], y = e[1] + PANSTR;
+      pn.x = x; pn.y = y;
+      pn.s1.setAttribute("x1", e[0]); pn.s1.setAttribute("y1", e[1]); pn.s1.setAttribute("x2", x - 36); pn.s1.setAttribute("y2", y);
+      pn.s2.setAttribute("x1", e[0]); pn.s2.setAttribute("y1", e[1]); pn.s2.setAttribute("x2", x + 36); pn.s2.setAttribute("y2", y);
+      pn.bowl.setAttribute("d", `M${x - 42} ${y} Q${x} ${y + 30} ${x + 42} ${y} Z`);
+      pn.items.setAttribute("transform", `translate(${x} ${y})`);
+      pn.label.setAttribute("x", x); pn.label.setAttribute("y", y + 34);
+      pn.hit.setAttribute("x", x - 50); pn.hit.setAttribute("y", y - 72);
+    });
+  });
+}
+function drawPanItems(i) {
+  const pn = pans[i];
+  pn.items.replaceChildren();
+  S.pans[i].forEach((t, k) => {
+    const cx = [-26, 0, 26][k % 3], cy = k < 3 ? -12 : -37;
+    // Outer group places the item; the inner one is free for the CSS "sold" lift.
+    const g = svg("g", {}, svg("g", { transform: `translate(${cx} ${cy})` }, pn.items));
+    svg("circle", { r: 12, fill: COLORS[t], stroke: "rgba(0,0,0,.25)", "stroke-width": 1 }, g);
+    const tt = svg("text", { "text-anchor": "middle", y: 5, "font-size": 14, fill: "#241c10", "font-weight": 700 }, g);
+    tt.textContent = ITEMS[t].w;
+  });
+  const kg = panWeight(S.pans[i]);
+  pn.label.textContent = tx.kg(kg);
+  pn.hit.setAttribute("aria-label", tx.panAria(i, kg, S.pans[i].length));
+}
+function setTargets() {
+  const t = tilts(S.pans), c = (v, lim) => Math.max(-1, Math.min(1, v / lim)) * MAXDEG;
+  target.main = c(t.main, MAIN_LIMIT); target.left = c(t.left, SUB_LIMIT); target.right = c(t.right, SUB_LIMIT);
+  if (reduced) Object.assign(ang, target);
+}
+let animating = false;
+function animate() {
+  if (animating) return;
+  animating = true;
+  const step = () => {
+    let moving = false;
+    for (const k in ang) { const d = target[k] - ang[k]; if (Math.abs(d) > 0.05) { ang[k] += d * 0.18; moving = true; } else ang[k] = target[k]; }
+    drawScale();
+    if (moving) requestAnimationFrame(step); else animating = false;
+  };
+  requestAnimationFrame(step);
+}
+function itemEl(t, big) {
+  const d = document.createElement("div");
+  d.className = "item"; d.style.background = COLORS[t]; d.textContent = ITEMS[t].w;
+  d.setAttribute("aria-label", `${tx.names[t]}, ${tx.kg(ITEMS[t].w)}`);
+  return d;
+}
+function drawCombo(bump) {
+  const on = S.combo > 0;
+  $("combo").hidden = !on;
+  $("hint").hidden = on || S.score > 0;
+  if (!on) return;
+  $("comboText").textContent = tx.combo(S.combo);
+  $("comboDots").replaceChildren(...[...Array(COMBO_KEEP)].map((_, i) => { const d = document.createElement("i"); if (i < S.comboLeft) d.className = "on"; return d; }));
+  $("combo").setAttribute("aria-label", tx.comboAria(S.combo, S.comboLeft));
+  if (bump) { $("combo").classList.remove("bump"); void $("combo").offsetWidth; $("combo").classList.add("bump"); }
+}
+function render(snap) {
+  for (let i = 0; i < PANS; i++) drawPanItems(i);
+  setTargets();
+  if (snap) Object.assign(ang, target);
+  drawScale(); animate();
+  $("curItem").replaceChildren(itemEl(S.cur, true));
+  $("curName").innerHTML = "";
+  $("curName").append(tx.names[S.cur]);
+  const small = document.createElement("small"); small.textContent = tx.kg(ITEMS[S.cur].w); $("curName").append(small);
+  $("nxt").replaceChildren(itemEl(S.nxt));
+  $("score").textContent = S.score;
+  $("best").textContent = tx.best(best);
+  $("sound").classList.toggle("off", !soundOn);
+  drawCombo();
+}
+let msgTimer;
+function say(text, warn) {
+  const m = $("msg");
+  m.textContent = text; m.classList.toggle("warn", !!warn);
+  m.classList.remove("show"); void m.offsetWidth; m.classList.add("show");
+  clearTimeout(msgTimer); msgTimer = setTimeout(() => m.classList.remove("show"), 1000);
+}
+function modal(title, lines, buttons) {
+  $("overTitle").textContent = title;
+  $("overBody").replaceChildren(...lines.map(([text, cls]) => { const p = document.createElement("p"); p.textContent = text; if (cls) p.className = cls; return p; }));
+  $("overBtns").replaceChildren(...buttons.map(([label, fn, quiet]) => {
+    const b = document.createElement("button"); b.textContent = label; if (quiet) b.className = "quiet";
+    b.onclick = () => { $("over").classList.remove("show"); fn(); }; return b;
+  }));
+  $("over").classList.add("show");
+  $("overBtns").firstChild.focus({ preventScroll: true });
+}
+
+// ---------- sound ----------
+let ac;
+const note = i => 261.63 * 2 ** ([0, 2, 4, 7, 9][i % 5] / 12 + Math.floor(Math.min(i, 14) / 5));
+function tone(freqs, dur = 0.12, gap = dur * 0.8, type = "triangle") {
+  if (!soundOn) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    ac.resume();
+    freqs.forEach((f, k) => {
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + k * gap;
+      o.type = type; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.2, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.02);
+    });
+  } catch {}
+}
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
+
+// ---------- a move ----------
+function tap(i) {
+  if (busy || over) return;
+  const res = put(S.pans, i, S.cur);
+  if (!res) {
+    const full = S.pans[i].length >= CAP;
+    say(full ? tx.full : tx.tip, true);
+    pans[i].g.classList.remove("deny"); void pans[i].g.getBBox(); pans[i].g.classList.add("deny");
+    tone([150, 130], 0.12, 0.1, "square"); buzz(40);
+    return;
+  }
+  busy = true;
+  const t = S.cur;
+  [S.combo, S.comboLeft] = comboStep(S.combo, S.comboLeft, res.sold);
+  S.maxCombo = Math.max(S.maxCombo, S.combo);
+  if (res.sold) {
+    // Show the third item landing, then the three sold items lifting away.
+    S.pans[i] = S.pans[i].concat(t);
+    drawPanItems(i);
+    const gain = saleScore(t, S.combo);
+    S.score += gain;
+    setTimeout(() => {
+      let n = 3;
+      [...pans[i].items.children].forEach((c, k) => { if (S.pans[i][k] === t && n-- > 0) c.firstChild.classList.add("sold"); });
+      say(tx.sold(gain));
+      tone([0, 1, 2, 3].map(j => note(j + Math.min(S.combo, 6) * 2)), 0.2, 0.08); buzz([30, 40, 30]);
+      drawCombo(true);
+    }, 200);
+    setTimeout(() => finish(res), 650);
+  } else {
+    tone([180 + ITEMS[t].w * 25], 0.1); buzz(12);
+    finish(res);
+  }
+}
+function finish(res) {
+  S.pans = res.pans;
+  S.cur = S.nxt; S.nxt = drawItem(rand, S.score);
+  if (S.score > best) { best = S.score; store.set("bs-best", best); }
+  save(); render();
+  if (!legalPans(S.pans, S.cur).length) return gameOver();
+  busy = false;
+}
+function gameOver() {
+  over = true;
+  const isBest = S.score > 0 && S.score >= best;
+  const lines = [[tx.overWhy(tx.names[S.cur])], [tx.yourScore(S.score), "gold"], [isBest ? tx.newBest : tx.bestIs(best)]];
+  if (S.maxCombo > 1) lines.push([tx.bestCombo(S.maxCombo)]);
+  store.set("bs-state", null);
+  tone([note(4), note(2), note(0)], 0.4, 0.25);
+  setTimeout(() => modal(tx.overTitle, lines, [[tx.playAgain, newGame]]), 700);
+}
+
+// ---------- buttons ----------
+$("restart").onclick = () => {
+  if (over || S.score === 0) return newGame();
+  modal(tx.restartQ, [[tx.scoreNow(S.score)]], [[tx.yesNew, newGame], [tx.keep, () => {}, true]]);
+};
+$("sound").onclick = () => { soundOn = !soundOn; store.set("bs-sound", soundOn); render(); tone([523], 0.1); };
+document.addEventListener("contextmenu", e => e.preventDefault());
+
+const resumable = S && Array.isArray(S.pans) && S.pans.length === PANS && ITEMS[S.cur] && ITEMS[S.nxt];
+if (resumable) { render(true); if (!legalPans(S.pans, S.cur).length) gameOver(); } else newGame();
+</script>
+</body>
+</html>
