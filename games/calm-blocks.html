@@ -56,7 +56,7 @@ header{width:100%;max-width:520px;display:flex;align-items:center;justify-conten
 #praise.show{opacity:1;animation:praise 1s ease-out}
 @keyframes praise{0%{opacity:0;transform:translateY(8px)}15%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0;transform:translateY(-12px)}}
 
-#tray{display:grid;grid-template-columns:repeat(3,1fr);width:min(100%,560px);height:calc(var(--cs)*2.6 + 30px)}
+#tray{display:grid;grid-template-columns:repeat(3,1fr);width:min(100%,720px);height:calc(var(--cs)*2.6 + 30px)}
 .slot{display:grid;place-items:center;border-radius:14px}
 .slot.lifted .piece{opacity:0}
 .slot.dead{opacity:.45}
@@ -323,10 +323,10 @@ $("hint").textContent = tx.hint;
 
 let slotW = 100;
 function layout() {
-  const W = Math.min(innerWidth - 24, 520);
+  const W = Math.min(innerWidth - 24, 680);
   const bs = Math.min(W, innerHeight * 0.52);
   const cs = Math.floor((bs - 12 - GAP * 7) / 8);
-  slotW = Math.min(innerWidth - 24, 560) / 3;
+  slotW = Math.min(innerWidth - 24, 720) / 3;
   document.documentElement.style.setProperty("--cs", cs + "px");
   if (S && S.board) render();
 }

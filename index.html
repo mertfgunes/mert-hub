@@ -182,6 +182,7 @@ function route() {
   // A fresh frame per game: reusing one would add its loads to the browser history and break "back".
   document.querySelector("#play iframe")?.remove(); // also stops the old game and its sound
   if (g) {
+    $("back").textContent = UI[lang].back; // also when the app opens straight onto a game
     $("playTitle").textContent = g.name[lang];
     const f = document.createElement("iframe");
     f.title = g.name[lang]; f.src = g.file;

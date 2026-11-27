@@ -308,7 +308,7 @@ let cellEls = [];
 function buildLoom() {
   const n = spec.size, loom = $("loom");
   // Cells are as big as the screen allows: loom plus a ring of arrows.
-  const cell = Math.floor(Math.min(58, (Math.min(innerWidth, 520) - 24 - (n + 1) * 4) / (n + 2), (innerHeight * 0.52 - (n + 1) * 4) / (n + 2)));
+  const cell = Math.floor(Math.min(80, (Math.min(innerWidth, 760) - 24 - (n + 1) * 4) / (n + 2), (innerHeight * 0.52 - (n + 1) * 4) / (n + 2)));
   document.documentElement.style.setProperty("--cell", cell + "px");
   document.documentElement.style.setProperty("--mini", Math.max(8, Math.min(16, Math.floor(cell / 3.4))) + "px");
   loom.style.gridTemplateColumns = `repeat(${n + 2}, var(--cell))`;

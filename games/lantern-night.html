@@ -476,7 +476,7 @@ const chapterOf = n => Math.ceil(n / 10);
 const tint = n => { root.className = "c" + chapterOf(n); };
 
 function layout() {
-  const D = Math.floor(Math.min(innerWidth - 32, innerHeight * 0.5, 480));
+  const D = Math.floor(Math.min(innerWidth - 32, innerHeight * 0.5, 640));
   const L = Math.round(D * 0.165), r = D / 2 - L * 0.66;
   ring.style.width = ring.style.height = D + "px";
   root.style.setProperty("--L", L + "px");
