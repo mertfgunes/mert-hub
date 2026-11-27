@@ -270,6 +270,10 @@ const STR = {
 // Natural dye colours: madder red, saffron, indigo, undyed wool, walnut.
 const DYES = ["#c8553d", "#e3b54f", "#3e5c94", "#ece3cf", "#7a5236"];
 
+// Each level is built once and reused: building runs a shortest-solution search.
+const specCache = new Map();
+const getSpec = n => { if (!specCache.has(n)) specCache.set(n, levelSpec(n)); return specCache.get(n); };
+
 // ---------- state ----------
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -408,7 +412,7 @@ function showMap() {
   if (next) next.scrollIntoView({ block: "center" });
 }
 function levelCard(n) {
-  const s = levelSpec(n), lines = [];
+  const s = getSpec(n), lines = [];
   if (tx.intro[n]) lines.push([tx.intro[n]]);
   if (s.hard) lines.push([tx.hardNote]);
   lines.push([tx.goal(s.moves), "gold"]);
@@ -417,12 +421,12 @@ function levelCard(n) {
 
 // ---------- a level ----------
 function startLevel(n) {
-  spec = levelSpec(n);
+  spec = getSpec(n);
   A = { n, grid: spec.start.slice(), used: 0, history: [] };
   saveA(); openGame();
 }
 function openGame() {
-  spec = levelSpec(A.n); busy = false;
+  spec = getSpec(A.n); busy = false;
   $("map").hidden = true; $("game").hidden = false;
   buildLoom(); drawLoom();
 }
@@ -465,7 +469,7 @@ $("toMap").onclick = () => {
 addEventListener("resize", () => { if (A && !$("game").hidden) { buildLoom(); drawLoom(); } });
 document.addEventListener("contextmenu", e => e.preventDefault());
 
-const resumable = A && A.n >= 1 && A.n <= LEVELS && Array.isArray(A.grid) && Array.isArray(A.history) && A.grid.length === levelSpec(A.n).size ** 2 && A.used < levelSpec(A.n).moves;
+const resumable = A && A.n >= 1 && A.n <= LEVELS && Array.isArray(A.grid) && Array.isArray(A.history) && A.grid.length === getSpec(A.n).size ** 2 && A.used < getSpec(A.n).moves;
 if (resumable) openGame(); else { showMap(); if (P.level === 1) levelCard(1); }
 </script>
 </body>

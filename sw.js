@@ -1,5 +1,5 @@
-// Offline support for the installed app. Network first, so a new version arrives whenever
-// the tablet is online; the saved copy is used when it is offline (fonts included).
+// Offline support for the installed app. Saved copy first, so the app opens instantly even on a
+// weak connection; a fresh copy is fetched in the background and used from the next launch.
 const CACHE = "mert-hub-v3";
 const FILES = ["./", "index.html", "games/lantern-night.html", "games/calm-blocks.html", "games/bazaar-scales.html", "games/kilim-weaver.html", "games/ferry-captain.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
@@ -13,9 +13,10 @@ self.addEventListener("activate", e => {
 });
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
-  e.respondWith(
-    fetch(e.request)
-      .then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return res; })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }))
-  );
+  const update = caches.open(CACHE).then(c => fetch(e.request).then(res => {
+    if (res.ok || res.type === "opaque") c.put(e.request, res.clone());
+    return res;
+  }));
+  e.waitUntil(update.catch(() => {}));
+  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(saved => saved || update));
 });
