@@ -57,6 +57,20 @@ h1{font-size:32px;font-weight:700;margin:0}
 .icon.blocks{background:#24304d;display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:9px}
 .icon.blocks i{border-radius:3px;background:#34446a}
 .icon.blocks i.f{background:var(--c)}
+.icon.scales{background:#2a2433}
+.icon.scales b{position:absolute;left:12px;right:12px;top:22px;height:4px;border-radius:2px;background:#c9a86a;transform:rotate(-8deg)}
+.icon.scales i{position:absolute;width:16px;height:16px;border-radius:50%;background:var(--c)}
+.icon.scales i:nth-child(2){left:10px;top:30px;--c:#e86a6a}
+.icon.scales i:nth-child(3){left:34px;top:26px;--c:#6cc08b}
+.icon.kilim{background:#4a3a2c;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:8px}
+.icon.kilim i{border-radius:2px;background:var(--c)}
+.icon.ferry{background:#1f4257}
+.icon.ferry b{position:absolute;left:14px;top:26px;width:32px;height:10px;background:#f1ece4;clip-path:polygon(0 0,100% 0,82% 100%,18% 100%)}
+.icon.ferry s{position:absolute;left:24px;top:19px;width:12px;height:7px;border-radius:2px;background:#c9a86a}
+.icon.ferry i{position:absolute;bottom:9px;width:8px;height:8px;border-radius:50%;background:var(--c)}
+.icon.ferry i:nth-of-type(1){left:14px;--c:#e86a6a}
+.icon.ferry i:nth-of-type(2){left:26px;--c:#e9c46a}
+.icon.ferry i:nth-of-type(3){left:38px;--c:#5aa9d6}
 
 #play{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);z-index:5}
 #play[hidden]{display:none}
@@ -83,14 +97,37 @@ const GAMES = [
   {
     id: "lantern-night", file: "games/lantern-night.html", art: "lantern", langs: ["en", "tr"],
     name: { en: "Lantern Night", tr: "Fener Gecesi" },
-    desc: { en: "Hang glowing lanterns and send them up to the stars. 60 levels.", tr: "Parlayan fenerleri as, yıldızlara uçur. 60 seviye." },
-    progress: () => { const p = read("ln2-progress"); return p && p.level > 1 ? { en: `Level ${Math.min(p.level, 60)}`, tr: `Seviye ${Math.min(p.level, 60)}` } : null; },
+    desc: { en: "Hang glowing lanterns and send them up to the stars. 60 levels and an endless night.", tr: "Parlayan fenerleri as, yıldızlara uçur. 60 seviye ve sonsuz gece." },
+    progress: () => {
+      const p = read("ln2-progress"), e = read("ln-endless-best"), en = [], tr = [];
+      if (p && p.level > 1) { en.push(`Level ${Math.min(p.level, 60)}`); tr.push(`Seviye ${Math.min(p.level, 60)}`); }
+      if (e) { en.push(`Endless best ${e}`); tr.push(`Sonsuz en iyi ${e}`); }
+      return en.length ? { en: en.join("  ·  "), tr: tr.join("  ·  ") } : null;
+    },
   },
   {
     id: "calm-blocks", file: "games/calm-blocks.html", art: "blocks", langs: ["en", "tr"],
     name: { en: "Calm Blocks", tr: "Sakin Bloklar" },
     desc: { en: "Fit shapes on the board and clear lines. Chain clears for big combos.", tr: "Şekilleri yerleştir, satırları temizle. Arka arkaya temizle, kombo yap." },
     progress: () => { const b = read("cb-best"); return b ? { en: `Best ${b}`, tr: `En iyi ${b}` } : null; },
+  },
+  {
+    id: "bazaar-scales", file: "games/bazaar-scales.html", art: "scales", langs: ["en", "tr"],
+    name: { en: "Bazaar Scales", tr: "Pazar Terazisi" },
+    desc: { en: "Hang fruit on a market scale. Sell three of a kind, but don't let it tip.", tr: "Meyveleri teraziye as. Üç aynısını sat ama teraziyi devirme." },
+    progress: () => { const b = read("bs-best"); return b ? { en: `Best ${b}`, tr: `En iyi ${b}` } : null; },
+  },
+  {
+    id: "kilim-weaver", file: "games/kilim-weaver.html", art: "kilim", langs: ["en", "tr"],
+    name: { en: "Kilim Weaver", tr: "Kilim Dokuyucu" },
+    desc: { en: "Slide rows and columns of a loom until it matches the pattern. 40 levels.", tr: "Tezgâhın satır ve sütunlarını kaydır, deseni tamamla. 40 seviye." },
+    progress: () => { const p = read("kw-progress"); return p && p.level > 1 ? { en: `Level ${Math.min(p.level, 40)}`, tr: `Seviye ${Math.min(p.level, 40)}` } : null; },
+  },
+  {
+    id: "ferry-captain", file: "games/ferry-captain.html", art: "ferry", langs: ["en", "tr"],
+    name: { en: "Ferry Captain", tr: "Vapur Kaptanı" },
+    desc: { en: "Sail between Istanbul's piers and get everyone home before they give up.", tr: "İstanbul iskeleleri arasında gez, yolcuları sabırları tükenmeden ulaştır." },
+    progress: () => { const b = read("fc-best"); return b ? { en: `Best ${b}`, tr: `En iyi ${b}` } : null; },
   },
 ];
 const UI = {
@@ -109,6 +146,9 @@ function art(kind) {
   const d = document.createElement("div");
   d.className = "icon " + kind; d.setAttribute("aria-hidden", "true");
   if (kind === "lantern") d.innerHTML = "<i></i><i></i><i></i>";
+  else if (kind === "scales") d.innerHTML = "<b></b><i></i><i></i>";
+  else if (kind === "ferry") d.innerHTML = "<s></s><b></b><i></i><i></i><i></i>";
+  else if (kind === "kilim") d.innerHTML = [3, 0, 3, 0, 1, 0, 3, 0, 3].map(v => `<i style="--c:${["#c8553d", "#e3b54f", "#3e5c94", "#ece3cf"][v]}"></i>`).join("");
   else {
     const filled = { 0: "#e86a6a", 1: "#e86a6a", 4: "#e9c46a", 6: "#6cc08b", 7: "#6cc08b", 8: "#6cc08b" };
     d.innerHTML = [...Array(9)].map((_, i) => filled[i] ? `<i class="f" style="--c:${filled[i]}"></i>` : "<i></i>").join("");

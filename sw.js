@@ -1,7 +1,7 @@
 // Offline support for the installed app. Network first, so a new version arrives whenever
 // the tablet is online; the saved copy is used when it is offline (fonts included).
-const CACHE = "mert-hub-v2";
-const FILES = ["./", "index.html", "games/lantern-night.html", "games/calm-blocks.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+const CACHE = "mert-hub-v3";
+const FILES = ["./", "index.html", "games/lantern-night.html", "games/calm-blocks.html", "games/bazaar-scales.html", "games/kilim-weaver.html", "games/ferry-captain.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
