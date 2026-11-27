@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ferry Captain">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#14202b">
+<title>Ferry Captain</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap">
+<style>
+/* Layout: one phone screen. Score on top, the loop of five piers with the ferry, two sail buttons that name the next pier. */
+:root{
+  color-scheme:dark;
+  padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);
+  --bg:#14202b; --water:#1b3242; --ink:#eef0f4; --dim:#a3b2bf; --warm:#ecd08f; --line:rgba(255,255,255,.2); --danger:#f0806f;
+  --body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --arcade:"Pixelify Sans",var(--body);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--body);overflow:hidden;overscroll-behavior:none}
+button{font:inherit;color:inherit}
+#app{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;padding:8px 12px}
+header{width:100%;max-width:520px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.scores{text-align:center;flex:1}
+#score{font-family:var(--arcade);font-size:46px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+#best{font-family:var(--arcade);font-size:18px;color:var(--warm);margin-top:4px}
+#hearts{font-size:20px;letter-spacing:4px;color:#f0806f;margin-top:2px}
+#hearts .lost{opacity:.2}
+.icon{width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:none;font-size:24px;display:grid;place-items:center;cursor:pointer;position:relative;flex:none}
+.icon:active{transform:scale(.94)}
+button:focus-visible{outline:3px solid var(--warm);outline-offset:3px}
+#sound.off{opacity:.45}
+#sound.off::after{content:"";position:absolute;width:30px;height:2px;background:var(--ink);transform:rotate(-45deg)}
+
+#status{min-height:58px;display:grid;place-items:center;text-align:center}
+#hint{font-size:17px;line-height:1.35;margin:0;max-width:420px;color:var(--dim);text-wrap:balance}
+#combo{display:flex;align-items:center;gap:12px;font-family:var(--arcade);font-size:26px;font-weight:600;color:var(--warm)}
+#combo.bump{animation:bump .35s ease-out}
+@keyframes bump{40%{transform:scale(1.2)}}
+
+#stage{position:relative;width:min(100%,480px)}
+#map{display:block;width:100%;height:auto;overflow:visible}
+#map text{font-family:var(--arcade)}
+.crowd{animation:crowd 1s ease-in-out infinite}
+@keyframes crowd{50%{opacity:.35}}
+#msg{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;pointer-events:none;font-family:var(--arcade);font-size:28px;font-weight:700;line-height:1.2;color:var(--warm);text-shadow:0 2px 0 #000,0 0 12px rgba(0,0,0,.7);opacity:0;white-space:pre-line}
+#msg.show{opacity:1;animation:msg 1.2s ease-out}
+#msg.warn{color:var(--danger)}
+@keyframes msg{0%{opacity:0}12%{opacity:1}80%{opacity:1}100%{opacity:0}}
+
+#sail{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(100%,480px)}
+.sailBtn{min-height:64px;border-radius:16px;border:1px solid var(--line);background:none;font-family:var(--arcade);font-size:20px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;padding:8px}
+.sailBtn i{width:16px;height:16px;border-radius:50%;flex:none}
+.sailBtn:active{background:rgba(255,255,255,.08)}
+
+#over{position:fixed;inset:0;background:rgba(10,16,22,.95);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:10;text-align:center;padding:24px}
+#over.show{display:flex}
+#over h2{font-family:var(--arcade);font-size:32px;font-weight:700;margin:0;text-wrap:balance}
+#over p{font-size:20px;margin:0;max-width:380px;text-wrap:balance}
+#over p.gold{color:var(--warm);font-weight:600}
+#over .btns{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+#over button{font-family:var(--arcade);font-size:21px;font-weight:600;padding:15px 28px;min-width:240px;border:0;border-radius:14px;background:var(--warm);color:#2a2214;cursor:pointer}
+#over button.quiet{background:none;border:1px solid var(--line);color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.crowd,#msg.show,#combo.bump{animation:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button class="icon" id="restart">↻</button>
+    <div class="scores"><div id="score">0</div><div id="best"></div><div id="hearts" aria-live="polite"></div></div>
+    <button class="icon" id="sound">♪</button>
+  </header>
+  <div id="status" aria-live="polite">
+    <p id="hint"></p>
+    <div id="combo" hidden></div>
+  </div>
+  <div id="stage"><svg id="map" viewBox="0 0 440 440" role="img"></svg><div id="msg" aria-live="polite"></div></div>
+  <div id="sail"><button class="sailBtn" id="left"></button><button class="sailBtn" id="right"></button></div>
+</div>
+<div id="over" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+  <h2 id="overTitle"></h2>
+  <div id="overBody"></div>
+  <div class="btns" id="overBtns"></div>
+</div>
+<script>
+/*RULES*/
+// Shared with the tuning script (tools/tune-ferry.js): keep this block free of DOM code.
+const PIERS = 5, SEATS = 5, MAX_WAIT = 6, HEARTS = 3;
+// Passengers arrive faster and wait less patiently as the game goes on (over RAMP_TURNS turns).
+// After the ramp, arrivals keep creeping up (one more per turn every LATE_TURNS turns) so every game ends.
+const SPAWN_START = 0.9, SPAWN_TOP = 1.3, PATIENCE_START = 12, PATIENCE_END = 8, RAMP_TURNS = 80, LATE_TURNS = 1000; // tuned with tools/tune-ferry.js
+const ramp = turn => Math.min(1, turn / RAMP_TURNS);
+const spawnRate = turn => SPAWN_START + (SPAWN_TOP - SPAWN_START) * ramp(turn) + Math.max(0, turn - RAMP_TURNS) / LATE_TURNS;
+const patienceAt = turn => Math.round(PATIENCE_START - (PATIENCE_START - PATIENCE_END) * ramp(turn));
+// Sail one stop (dir 1 = clockwise, -1 = back). Riders for that pier get off; waiting passengers
+// board, least patient first; everyone still waiting loses one turn of patience and those who run
+// out give up; new passengers arrive (a full pier turns them away). Each one who gives up or is
+// turned away costs a heart.
+function sail(s, dir, rand) {
+  const at = (s.at + dir + PIERS) % PIERS;
+  const dropped = s.ferry.filter(d => d === at).length;
+  const ferry = s.ferry.filter(d => d !== at), wait = s.wait.map(w => w.map(p => ({ ...p })));
+  wait[at].sort((a, b) => a.p - b.p);
+  const boarded = [];
+  while (ferry.length < SEATS && wait[at].length) { const p = wait[at].shift(); ferry.push(p.d); boarded.push(p.d); }
+  const left = [];
+  wait.forEach((w, i) => {
+    w.forEach(p => p.p--);
+    w.filter(p => p.p <= 0).forEach(() => left.push(i));
+    wait[i] = w.filter(p => p.p > 0);
+  });
+  const rate = spawnRate(s.turn), count = Math.floor(rate) + (rand() < rate % 1 ? 1 : 0), arrived = [];
+  for (let k = 0; k < count; k++) {
+    const pier = Math.floor(rand() * PIERS);
+    let d = Math.floor(rand() * (PIERS - 1)); if (d >= pier) d++;
+    if (wait[pier].length >= MAX_WAIT) left.push(pier);
+    else { wait[pier].push({ d, p: patienceAt(s.turn) }); arrived.push(pier); }
+  }
+  return { s: { ...s, at, ferry, wait, turn: s.turn + 1, hearts: s.hearts - left.length }, dropped, boarded, arrived, left };
+}
+const comboStep = (combo, dropped) => (dropped ? combo + 1 : 0);
+const deliverScore = (n, combo) => 10 * n * combo;
+function startState(rand) {
+  const s = { at: 0, ferry: [], wait: [[], [], [], [], []], turn: 0, hearts: HEARTS };
+  for (let k = 0; k < 3; k++) { const pier = 1 + Math.floor(rand() * (PIERS - 1)); let d = Math.floor(rand() * (PIERS - 1)); if (d >= pier) d++; s.wait[pier].push({ d, p: PATIENCE_START }); }
+  return s;
+}
+/*END RULES*/
+
+if (location.hash === "#test") {
+  const ok = (c, m) => { if (!c) throw new Error("TEST FAILED: " + m); };
+  const P = (d, p = 9) => ({ d, p }), never = () => 0.999; // a random source that adds no passengers
+  let s = { at: 0, ferry: [1, 1, 3], wait: [[], [P(4, 5), P(0, 2)], [], [], []], turn: 0, hearts: 3 };
+  let r = sail(s, 1, never);
+  ok(r.s.at === 1 && r.dropped === 2 && r.s.ferry.join() === "3,0,4" && r.boarded.length === 2, "drop off, then board the least patient first");
+  ok(sail({ ...s, at: 0 }, -1, never).s.at === 4, "sailing back wraps around the loop");
+  s = { at: 0, ferry: [2, 2, 2, 2, 2], wait: [[], [P(3), P(3)], [], [], []], turn: 0, hearts: 3 };
+  r = sail(s, 1, never);
+  ok(r.boarded.length === 0 && r.s.wait[1].length === 2, "a full ferry leaves people waiting");
+  s = { at: 0, ferry: [], wait: [[], [], [P(1, 1)], [], []], turn: 0, hearts: 3 };
+  r = sail(s, 1, never);
+  ok(r.left.join() === "2" && r.s.hearts === 2 && r.s.wait[2].length === 0, "a passenger who runs out of patience gives up and costs a heart");
+  s = { at: 0, ferry: [], wait: [[], [P(2), P(2), P(2), P(2), P(2), P(2)], [], [], []], turn: 0, hearts: 3 };
+  let seq = [0.3, 0.25, 0.1], k = 0; // exactly one arrival, at pier 1, which is full
+  r = sail(s, -1, () => seq[k++ % 3]);
+  ok(r.left.join() === "1" && r.s.wait[1].length === 6, "a full pier turns new passengers away");
+  ok(comboStep(2, 1) === 3 && comboStep(2, 0) === 0 && deliverScore(3, 2) === 60, "combo and score");
+  ok(patienceAt(0) === PATIENCE_START && patienceAt(9999) === PATIENCE_END && spawnRate(RAMP_TURNS) === SPAWN_TOP && spawnRate(RAMP_TURNS + LATE_TURNS) > SPAWN_TOP, "difficulty ramp");
+  window.TESTS_PASSED = true;
+}
+
+// ---------- words ----------
+const STR = {
+  en: {
+    title: "Ferry Captain", best: n => `Best ${n}`,
+    hint: "Sail to a pier with the buttons below. Passengers wear the colour of where they're going. Don't keep them waiting!",
+    piers: ["Eminönü", "Beşiktaş", "Ortaköy", "Üsküdar", "Kadıköy"],
+    seats: "Ferry", delivered: (n, pts) => `${n} home! +${pts}`, combo: n => `Combo ×${n}`,
+    crowding: name => `${name} is getting crowded!`, gaveUp: name => `A passenger gave up\nat ${name}`,
+    overTitle: "Too many passengers gave up", hearts: n => `${n} hearts left`,
+    yourScore: n => `Your score: ${n}`, carried: n => `Passengers delivered: ${n}`, newBest: "★ New best score! ★", bestIs: n => `Best: ${n}`,
+    playAgain: "Play again", restartQ: "Start a new game?", scoreNow: n => `Your score now: ${n}`, yesNew: "Yes, new game", keep: "Keep playing",
+    newGame: "New game", sound: "Sound", sailTo: name => `Sail to ${name}`,
+    pierAria: (name, n, here) => `${name}: ${n} waiting${here ? ", the ferry is here" : ""}`,
+  },
+  tr: {
+    title: "Vapur Kaptanı", best: n => `En iyi ${n}`,
+    hint: "Alttaki düğmelerle bir iskeleye git. Yolcuların rengi gidecekleri iskeleyi gösterir. Onları bekletme!",
+    piers: ["Eminönü", "Beşiktaş", "Ortaköy", "Üsküdar", "Kadıköy"],
+    seats: "Vapur", delivered: (n, pts) => `${n} yolcu indi! +${pts}`, combo: n => `Kombo ×${n}`,
+    crowding: name => `${name} kalabalıklaşıyor!`, gaveUp: name => `${name} iskelesinde\nbir yolcu bekleyemedi`,
+    overTitle: "Çok yolcu bekleyemedi", hearts: n => `${n} kalp kaldı`,
+    yourScore: n => `Puanın: ${n}`, carried: n => `Taşınan yolcu: ${n}`, newBest: "★ Yeni rekor! ★", bestIs: n => `En iyi: ${n}`,
+    playAgain: "Tekrar oyna", restartQ: "Yeni oyun başlasın mı?", scoreNow: n => `Şu anki puanın: ${n}`, yesNew: "Evet, yeni oyun", keep: "Oynamaya devam",
+    newGame: "Yeni oyun", sound: "Ses", sailTo: name => `${name} iskelesine git`,
+    pierAria: (name, n, here) => `${name}: ${n} kişi bekliyor${here ? ", vapur burada" : ""}`,
+  },
+};
+const COLORS = ["#e86a6a", "#e9c46a", "#6cc08b", "#5aa9d6", "#a98bd6"];
+
+// ---------- state ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+let lang = store.get("hub-lang", /^tr\b/i.test(navigator.language || "") ? "tr" : "en");
+if (!STR[lang]) lang = "en";
+const tx = STR[lang];
+let S = store.get("fc-state", null);
+let best = store.get("fc-best", 0), soundOn = store.get("fc-sound", true);
+let busy = false, over = false;
+const save = () => store.set("fc-state", S);
+function newGame() {
+  S = { ...startState(Math.random), score: 0, delivered: 0, combo: 0, maxCombo: 0 };
+  over = false; busy = false; boatAngle = angleOf(S.at);
+  $("over").classList.remove("show");
+  save(); render();
+}
+
+// ---------- drawing ----------
+const $ = id => document.getElementById(id);
+document.documentElement.lang = lang;
+document.title = tx.title;
+$("restart").setAttribute("aria-label", tx.newGame);
+$("sound").setAttribute("aria-label", tx.sound);
+$("hint").textContent = tx.hint;
+const NS = "http://www.w3.org/2000/svg", MAP = $("map");
+const svg = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const C = 220, R = 128; // passengers stand outside the loop, names inside it
+const angleOf = i => (-90 + i * 72) * Math.PI / 180;
+const at = (r, a) => [C + r * Math.cos(a), C + r * Math.sin(a)];
+svg("circle", { cx: C, cy: C, r: R, fill: "none", stroke: "#1f4257", "stroke-width": 34 }, MAP);
+svg("circle", { cx: C, cy: C, r: R, fill: "none", stroke: "rgba(255,255,255,.12)", "stroke-width": 1.5, "stroke-dasharray": "6 8" }, MAP);
+// The ferry's seats, drawn in the middle of the loop.
+const panel = svg("g", {}, MAP);
+svg("rect", { x: C - 58, y: C - 40, width: 116, height: 80, rx: 16, fill: "#22394a", stroke: "rgba(255,255,255,.15)" }, panel);
+const seatTitle = svg("text", { x: C, y: C - 20, "text-anchor": "middle", "font-size": 14, fill: "#a3b2bf" }, panel);
+const seatG = svg("g", {}, panel);
+const pierEls = [...Array(PIERS)].map((_, i) => {
+  const a = angleOf(i), [x, y] = at(R, a), g = svg("g", {}, MAP);
+  const ring = svg("circle", { cx: x, cy: y, r: 28, fill: "none", stroke: "#f0806f", "stroke-width": 3, opacity: 0 }, g);
+  svg("circle", { cx: x, cy: y, r: 22, fill: COLORS[i], stroke: "rgba(0,0,0,.3)", "stroke-width": 2 }, g);
+  const letter = svg("text", { x, y: y + 7, "text-anchor": "middle", "font-size": 20, "font-weight": 700, fill: "#1b1a14" }, g);
+  letter.textContent = tx.piers[i][0];
+  const [lx, ly] = at(R - 45, a);
+  const label = svg("text", { x: lx, y: ly + 5, "text-anchor": "middle", "font-size": 12, fill: "#cfd8e0" }, g);
+  label.textContent = tx.piers[i];
+  const people = svg("g", {}, g);
+  return { g, ring, people, a };
+});
+const boat = svg("g", {}, MAP);
+svg("path", { d: "M-20 -6 L20 -6 L13 9 L-13 9 Z", fill: "#f1ece4", stroke: "#1b1a14", "stroke-width": 2 }, boat);
+svg("rect", { x: -8, y: -15, width: 16, height: 9, rx: 2, fill: "#c9a86a", stroke: "#1b1a14", "stroke-width": 1.5 }, boat);
+let boatAngle = angleOf(0);
+function placeBoat(a) { const [x, y] = at(R + 27, a); boat.setAttribute("transform", `translate(${x} ${y})`); }
+function person(parent, x, y, dest, patience) {
+  if (patience != null) {
+    // A ring that empties as the passenger's patience runs out; red when nearly gone.
+    const len = 2 * Math.PI * 14, share = Math.max(0, patience) / PATIENCE_START;
+    svg("circle", { cx: x, cy: y, r: 14, fill: "none", stroke: patience <= 3 ? "#f0806f" : "rgba(255,255,255,.55)", "stroke-width": 2.5,
+      "stroke-dasharray": `${len * share} ${len}`, transform: `rotate(-90 ${x} ${y})` }, parent);
+  }
+  svg("circle", { cx: x, cy: y, r: 11, fill: COLORS[dest], stroke: "rgba(0,0,0,.35)", "stroke-width": 1.5 }, parent);
+  const t = svg("text", { x, y: y + 5, "text-anchor": "middle", "font-size": 14, "font-weight": 700, fill: "#1b1a14" }, parent);
+  t.textContent = tx.piers[dest][0];
+}
+function drawMap() {
+  pierEls.forEach((p, i) => {
+    p.people.replaceChildren();
+    const n = S.wait[i].length, a = p.a;
+    // Waiting passengers stand in a short row just outside the pier.
+    S.wait[i].forEach((w, k) => {
+      const off = (k - (n - 1) / 2) * 31, [x, y] = at(R + 64, a);
+      person(p.people, x - Math.sin(a) * off, y + Math.cos(a) * off, w.d, w.p);
+    });
+    const busyPier = n >= MAX_WAIT - 1;
+    p.ring.setAttribute("opacity", busyPier ? 1 : 0);
+    p.ring.classList.toggle("crowd", busyPier);
+    p.g.setAttribute("aria-label", tx.pierAria(tx.piers[i], n, S.at === i));
+  });
+  seatTitle.textContent = tx.seats;
+  seatG.replaceChildren();
+  for (let k = 0; k < SEATS; k++) {
+    const x = C - 34 + (k % 3) * 34, y = C + (k < 3 ? 2 : 27);
+    if (S.ferry[k] != null) person(seatG, x, y, S.ferry[k]);
+    else svg("circle", { cx: x, cy: y, r: 11, fill: "none", stroke: "rgba(255,255,255,.25)", "stroke-dasharray": "3 3" }, seatG);
+  }
+  MAP.setAttribute("aria-label", tx.piers.map((name, i) => tx.pierAria(name, S.wait[i].length, S.at === i)).join(". "));
+}
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function moveBoat(to, dir, done) {
+  const from = boatAngle, target = from + dir * 72 * Math.PI / 180, t0 = performance.now(), dur = reduced ? 0 : 450;
+  const step = now => {
+    const k = dur ? Math.min(1, (now - t0) / dur) : 1, e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    boatAngle = from + (target - from) * e; placeBoat(boatAngle);
+    if (k < 1) requestAnimationFrame(step); else { boatAngle = angleOf(to); placeBoat(boatAngle); done(); }
+  };
+  requestAnimationFrame(step);
+}
+function drawButtons() {
+  [["left", -1, "◀"], ["right", 1, "▶"]].forEach(([id, dir, arrow]) => {
+    const to = (S.at + dir + PIERS) % PIERS, b = $(id);
+    b.replaceChildren();
+    const dot = document.createElement("i"); dot.style.background = COLORS[to];
+    const name = document.createElement("span"); name.textContent = tx.piers[to];
+    if (dir < 0) b.append(arrow, dot, name); else b.append(name, dot, arrow);
+    b.setAttribute("aria-label", tx.sailTo(tx.piers[to]));
+  });
+}
+function render() {
+  drawMap(); placeBoat(boatAngle); drawButtons();
+  $("score").textContent = S.score;
+  $("best").textContent = tx.best(best);
+  $("hearts").innerHTML = [...Array(HEARTS)].map((_, k) => `<span${k < S.hearts ? "" : ' class="lost"'}>♥</span>`).join("");
+  $("hearts").setAttribute("aria-label", tx.hearts(S.hearts));
+  $("sound").classList.toggle("off", !soundOn);
+  $("combo").hidden = S.combo < 2;
+  $("hint").hidden = S.combo >= 2 || S.turn > 0;
+  if (S.combo >= 2) $("combo").textContent = tx.combo(S.combo);
+}
+let msgTimer;
+function say(text, warn) {
+  const m = $("msg");
+  m.textContent = text; m.classList.toggle("warn", !!warn);
+  m.classList.remove("show"); void m.offsetWidth; m.classList.add("show");
+  clearTimeout(msgTimer); msgTimer = setTimeout(() => m.classList.remove("show"), 1200);
+}
+function modal(title, lines, buttons) {
+  $("overTitle").textContent = title;
+  $("overBody").replaceChildren(...lines.map(([text, cls]) => { const p = document.createElement("p"); p.textContent = text; if (cls) p.className = cls; return p; }));
+  $("overBtns").replaceChildren(...buttons.map(([label, fn, quiet]) => {
+    const b = document.createElement("button"); b.textContent = label; if (quiet) b.className = "quiet";
+    b.onclick = () => { $("over").classList.remove("show"); fn(); }; return b;
+  }));
+  $("over").classList.add("show");
+  $("overBtns").firstChild.focus({ preventScroll: true });
+}
+
+// ---------- sound ----------
+let ac;
+const note = i => 261.63 * 2 ** ([0, 2, 4, 7, 9][i % 5] / 12 + Math.floor(Math.min(i, 14) / 5));
+function tone(freqs, dur = 0.12, gap = dur * 0.8) {
+  if (!soundOn) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    ac.resume();
+    freqs.forEach((f, k) => {
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + k * gap;
+      o.type = "triangle"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.18, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.02);
+    });
+  } catch {}
+}
+const horn = () => tone([147, 147], 0.25, 0.3);
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
+
+// ---------- a turn ----------
+function go(dir) {
+  if (busy || over) return;
+  busy = true;
+  const r = sail(S, dir, Math.random);
+  horn();
+  moveBoat(r.s.at, dir, () => {
+    S = { ...S, ...r.s };
+    S.combo = comboStep(S.combo, r.dropped);
+    S.maxCombo = Math.max(S.maxCombo, S.combo);
+    if (r.dropped) {
+      const pts = deliverScore(r.dropped, S.combo);
+      S.score += pts; S.delivered += r.dropped;
+      say(tx.delivered(r.dropped, pts));
+      tone([...Array(Math.min(r.dropped, 6))].map((_, j) => note(j + Math.min(S.combo, 6))), 0.18, 0.08); buzz(30);
+      if (S.combo >= 2) { $("combo").classList.remove("bump"); void $("combo").offsetWidth; $("combo").classList.add("bump"); }
+    }
+    if (r.left.length) { say(tx.gaveUp(tx.piers[r.left[0]]), true); tone([196, 165], 0.2, 0.15); buzz([60, 40, 60]); }
+    else if (!r.dropped) {
+      const tight = S.wait.findIndex(w => w.length === MAX_WAIT);
+      if (tight >= 0) { say(tx.crowding(tx.piers[tight]), true); buzz(20); }
+    }
+    if (S.score > best) { best = S.score; store.set("fc-best", best); }
+    save(); render();
+    if (S.hearts <= 0) return gameOver();
+    busy = false;
+  });
+}
+function gameOver() {
+  over = true;
+  const isBest = S.score > 0 && S.score >= best;
+  store.set("fc-state", null);
+  tone([note(4), note(2), note(0)], 0.4, 0.25);
+  setTimeout(() => modal(tx.overTitle, [[tx.yourScore(S.score), "gold"], [tx.carried(S.delivered)], [isBest ? tx.newBest : tx.bestIs(best)]], [[tx.playAgain, newGame]]), 700);
+}
+
+// ---------- buttons ----------
+$("left").onclick = () => go(-1);
+$("right").onclick = () => go(1);
+$("restart").onclick = () => {
+  if (over || S.turn === 0) return newGame();
+  modal(tx.restartQ, [[tx.scoreNow(S.score)]], [[tx.yesNew, newGame], [tx.keep, () => {}, true]]);
+};
+$("sound").onclick = () => { soundOn = !soundOn; store.set("fc-sound", soundOn); render(); tone([523], 0.1); };
+document.addEventListener("contextmenu", e => e.preventDefault());
+
+const resumable = S && S.at >= 0 && S.at < PIERS && S.hearts > 0 && Array.isArray(S.ferry) && Array.isArray(S.wait) && S.wait.length === PIERS && S.wait.every(w => Array.isArray(w) && w.every(p => p && p.p > 0));
+if (resumable) { boatAngle = angleOf(S.at); render(); } else newGame();
+</script>
+</body>
+</html>
