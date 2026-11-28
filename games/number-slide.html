@@ -140,10 +140,13 @@ function levelSpec(n) {
   if (isSolved(b)) { // a walk can wander back home: nudge it so the level is never pre-solved
     const e = b.indexOf(0); b = tapTile(b, size, e - 1).board; path.push(b.join());
   }
-  return { n, size, start: b, par: path.length - 1 };
+  const par = path.length - 1;
+  return { n, size, start: b, par, target: targetFor(par) };
 }
-// Stars: within the target = 3, within 1.5× = 2, otherwise 1.
-const starsFor = (moves, par) => (moves <= par ? 3 : moves <= Math.ceil(par * 1.5) ? 2 : 1);
+// The shortest route is what a computer finds; people need room to look around and correct.
+// Target (3 stars) = 1.5x the route plus 4 moves; 2 stars within twice the target; else 1 star.
+const targetFor = par => Math.ceil(par * 1.5) + 4;
+const starsFor = (moves, target) => (moves <= target ? 3 : moves <= target * 2 ? 2 : 1);
 /*END RULES*/
 
 if (location.hash === "#test") {
@@ -167,7 +170,8 @@ if (location.hash === "#test") {
     const s = levelSpec(n);
     ok(!isSolved(s.start) && solvable(s.start, s.size) && s.par >= 1 && s.par <= shuffleFor(n) + 1, "level " + n);
   }
-  ok(starsFor(10, 10) === 3 && starsFor(15, 10) === 2 && starsFor(16, 10) === 1, "stars");
+  ok(targetFor(4) === 10 && levelSpec(1).target === targetFor(levelSpec(1).par), "target leaves room");
+  ok(starsFor(10, 10) === 3 && starsFor(20, 10) === 2 && starsFor(21, 10) === 1, "stars");
   window.TESTS_PASSED = true;
 }
 
@@ -275,8 +279,8 @@ function drawBoard() {
   });
   $("lvName").textContent = tx.levelCaps(A.n);
   $("moves").textContent = tx.moves(A.moves);
-  $("target").textContent = tx.target(spec.par);
-  $("target").classList.toggle("over", A.moves > spec.par);
+  $("target").textContent = tx.target(spec.target);
+  $("target").classList.toggle("over", A.moves > spec.target);
   $("sound").classList.toggle("off", !soundOn);
 }
 function modal(title, lines, buttons) {
@@ -339,7 +343,7 @@ function showMap() {
 function levelCard(n) {
   const s = getSpec(n), lines = [];
   if (tx.intro[n]) lines.push([tx.intro[n]]);
-  lines.push([tx.targetLine(s.par), "gold"]);
+  lines.push([tx.targetLine(s.target), "gold"]);
   modal(tx.level(n), lines, [[tx.start, () => startLevel(n)], [tx.back, () => {}, true]]);
 }
 
@@ -364,12 +368,12 @@ function tapAt(k) {
   if (isSolved(A.board)) { busy = true; setTimeout(winLevel, 350); }
 }
 function winLevel() {
-  const n = A.n, moves = A.moves, stars = starsFor(moves, spec.par);
+  const n = A.n, moves = A.moves, stars = starsFor(moves, spec.target);
   P.level = Math.max(P.level, n + 1);
   P.stars[n] = Math.max(P.stars[n] || 0, stars);
   saveP(); A = null; saveA();
   tone([note(5), note(7), note(9), note(10), note(12)], 0.45, 0.11); buzz([40, 60, 40]);
-  const lines = [[starText(stars), "stars"], [tx.solvedIn(moves, spec.par), "gold"]];
+  const lines = [[starText(stars), "stars"], [tx.solvedIn(moves, spec.target), "gold"]];
   if (stars < 3) lines.push([tx.tryFor3]);
   if (n === LEVELS) return modal(tx.allDone, lines, [[tx.backToLevels, showMap], [tx.replay, () => startLevel(n), true]]);
   modal(tx.won, lines, [[tx.nextLevel, () => levelCard(n + 1)], [tx.replay, () => startLevel(n), true], [tx.levels, showMap, true]]);
