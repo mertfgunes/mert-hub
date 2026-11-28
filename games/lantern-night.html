@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap">
 <!-- Digits only, from Silkscreen: Pixelify Sans draws 2, 5 and 8 too alike. -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&text=0123456789&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen&text=0123456789&display=swap">
 <style>
 /* Layout: two screens. A level map (chapters of 10), and the play screen: goals on top, a clock-face ring of 12 hooks over a pond, lanterns left below. */
 :root{
@@ -31,7 +31,7 @@
 :root.c5{--sky-a:#04121c;--sky-b:#0f3346}
 :root.c6{--sky-a:#1a0b1e;--sky-b:#40203a}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
+html,body{font-synthesis:none;margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
 html{background:var(--sky-a)}
 body{background:linear-gradient(var(--sky-a),var(--sky-b) 75%);color:var(--ink);font-family:var(--body);transition:background .8s}
 button{font:inherit;color:inherit}

@@ -1,6 +1,6 @@
 // Offline support for the installed app. Saved copy first, so the app opens instantly even on a
 // weak connection; a fresh copy is fetched in the background and used from the next launch.
-const CACHE = "mert-hub-v5";
+const CACHE = "mert-hub-v6";
 const FILES = ["./", "index.html", "games/lantern-night.html", "games/calm-blocks.html", "games/bazaar-scales.html", "games/number-slide.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
