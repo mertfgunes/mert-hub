@@ -56,6 +56,16 @@ header{width:100%;max-width:520px;display:flex;align-items:center;justify-conten
 #msg.warn{color:var(--danger)}
 @keyframes msg{0%{opacity:0;transform:translateY(8px)}15%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}
 
+#customer{display:flex;align-items:center;justify-content:center;gap:10px;min-height:54px;font-size:19px}
+#customer .face{font-size:34px;line-height:1}
+#customer .want{display:flex;align-items:center;gap:8px;font-family:var(--arcade);font-size:20px}
+#customer .item{width:30px;height:30px;font-size:14px}
+#customer small{color:var(--dim);font-size:16px}
+#customer.urgent small{color:var(--danger)}
+#customer.arrive{animation:arrive .4s ease-out}
+@keyframes arrive{from{transform:translateX(30px);opacity:0}}
+.item.gold{background:radial-gradient(circle at 35% 30%,#fff3b0 0,#ffd54a 40%,#c99a1e 100%)!important}
+.coin{position:fixed;z-index:6;width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#e9b83a 60%,#a8781a);pointer-events:none}
 #hand{display:flex;align-items:center;justify-content:center;gap:22px;min-height:96px}
 .item{display:grid;place-items:center;border-radius:50%;font-family:var(--arcade);font-weight:700;color:#241c10;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2),inset 0 3px 0 rgba(255,255,255,.25)}
 #cur .item{width:76px;height:76px;font-size:30px}
@@ -73,7 +83,7 @@ header{width:100%;max-width:520px;display:flex;align-items:center;justify-conten
 #over .btns{display:flex;flex-direction:column;gap:12px;margin-top:10px}
 #over button{font-family:var(--arcade);font-size:21px;font-weight:600;padding:15px 28px;min-width:240px;border:0;border-radius:14px;background:var(--warm);color:#2a2214;cursor:pointer}
 #over button.quiet{background:none;border:1px solid var(--line);color:var(--ink)}
-@media (prefers-reduced-motion:reduce){.pan.deny,.sold,#msg.show,#combo.bump{animation:none}}
+@media (prefers-reduced-motion:reduce){.pan.deny,.sold,#msg.show,#combo.bump,#customer.arrive{animation:none}}
 </style>
 </head>
 <body>
@@ -87,6 +97,7 @@ header{width:100%;max-width:520px;display:flex;align-items:center;justify-conten
     <p id="hint"></p>
     <div id="combo" hidden><span id="comboText"></span><span class="dots" id="comboDots"></span></div>
   </div>
+  <div id="customer" aria-live="polite"></div>
   <div id="stage"><svg id="scale" viewBox="0 0 400 300" role="group"></svg><div id="msg" aria-live="polite"></div></div>
   <div id="hand">
     <div id="cur"><span id="curItem"></span><span id="curName"></span></div>
@@ -108,6 +119,16 @@ const ITEMS = [ // weight in kg, and the score at which it starts to appear
   { w: 1, at: 0 }, { w: 2, at: 0 }, { w: 3, at: 0 }, { w: 4, at: 400 }, { w: 5, at: 1200 },
 ];
 const RAMP_SCORE = 4000;
+// A golden basket turns into whatever its pan holds most of, so it completes any pair.
+const GOLD = ITEMS.length, GOLD_CHANCE = 0.05, GOLD_FROM = 150;
+// A customer wants one item; selling three of it while they wait pays ORDER_BONUS times extra.
+const ORDER_PATIENCE = 8, ORDER_GAP = 2, ORDER_BONUS = 2;
+function resolve(pan, t) {
+  if (t !== GOLD) return t;
+  let best = 0, most = -1;
+  for (let k = 0; k < ITEMS.length; k++) { const n = pan.filter(x => x === k).length; if (n > most) { most = n; best = k; } }
+  return best;
+}
 const panWeight = p => p.reduce((s, t) => s + ITEMS[t].w, 0);
 function tilts(pans) {
   const w = pans.map(panWeight);
@@ -119,14 +140,14 @@ function balanced(pans) {
 }
 // Put item type t on pan i. Three of the same item in one pan are sold. The move is only
 // allowed if, after any sale, the pan has room and every beam is within its limit.
-function put(pans, i, t) {
+function put(pans, i, item) {
   if (pans[i].length >= CAP) return null;
-  const next = pans.map(p => p.slice());
+  const t = resolve(pans[i], item), next = pans.map(p => p.slice());
   next[i].push(t);
   let sold = 0;
   if (next[i].filter(x => x === t).length >= 3) { let n = 3; next[i] = next[i].filter(x => x !== t || n-- <= 0); sold = 3; }
   if (!balanced(next)) return null;
-  return { pans: next, sold };
+  return { pans: next, sold, as: t };
 }
 const legalPans = (pans, t) => [0, 1, 2, 3].filter(i => put(pans, i, t));
 function comboStep(combo, left, sold) {
@@ -135,8 +156,20 @@ function comboStep(combo, left, sold) {
   return [combo, left - 1];
 }
 const saleScore = (t, combo) => 10 * ITEMS[t].w * 3 * combo;
-// Heavier items come more often as the score grows.
+// Customers: o is either a customer { t, left } or the wait until the next one { gap }.
+function orderStep(o, soldType, rand, score) {
+  if (o.t != null) {
+    if (soldType === o.t) return { next: { gap: ORDER_GAP }, served: true };
+    if (o.left <= 1) return { next: { gap: ORDER_GAP }, gone: true };
+    return { next: { ...o, left: o.left - 1 } };
+  }
+  if (o.gap > 1) return { next: { gap: o.gap - 1 } };
+  const types = ITEMS.map((it, k) => (score >= it.at ? k : -1)).filter(k => k >= 0);
+  return { next: { t: types[Math.floor(rand() * types.length)], left: ORDER_PATIENCE, face: Math.floor(rand() * 6) }, arrived: true };
+}
+// Heavier items come more often as the score grows; now and then a golden basket.
 function drawItem(rand, score) {
+  if (score >= GOLD_FROM && rand() < GOLD_CHANCE) return GOLD;
   const d = Math.min(1, score / RAMP_SCORE);
   const odds = ITEMS.map((it, i) => (score >= it.at ? [4, 3.5, 3, 2.5, 2][i] * (i >= 2 ? 1 + 1.5 * d : 1 - 0.4 * d) : 0));
   let x = rand() * odds.reduce((a, b) => a + b);
@@ -160,6 +193,14 @@ if (location.hash === "#test") {
   p = E(); p[3] = [0, 0, 1, 1, 0, 1].map(x => x % 2); ok(!put(p, 3, 2), "full pans take nothing more");
   ok(comboStep(0, 0, 3).join() === "1,2" && comboStep(1, 2, 0).join() === "1,1" && comboStep(1, 1, 0).join() === "0,0", "combo rules");
   ok(saleScore(2, 2) === 180, "sale score");
+  p = E(); p[1] = [2, 2, 0];
+  let g = put(p, 1, GOLD);
+  ok(g && g.as === 2 && g.sold === 3, "a golden basket completes the pair in its pan");
+  ok(put(E(), 0, GOLD).as === 0, "on an empty pan a golden basket is an apple");
+  let o = orderStep({ gap: 1 }, -1, () => 0, 0);
+  ok(o.arrived && o.next.t === 0 && o.next.left === ORDER_PATIENCE, "a customer arrives");
+  ok(orderStep({ t: 2, left: 5 }, 2, () => 0, 0).served, "selling what they want serves them");
+  ok(orderStep({ t: 2, left: 1 }, 1, () => 0, 0).gone && orderStep({ t: 2, left: 5 }, 1, () => 0, 0).next.left === 4, "customers wait, then leave");
   window.TESTS_PASSED = true;
 }
 
@@ -168,8 +209,10 @@ const STR = {
   en: {
     title: "Bazaar Scales", best: n => `Best ${n}`,
     hint: "Tap a pan to hang your item.\n3 of the same in one pan are sold.",
-    names: ["Apple", "Orange", "Melon", "Eggplant", "Watermelon"],
-    kg: n => `${n} kg`, next: "Next",
+    names: ["Apple", "Orange", "Melon", "Eggplant", "Watermelon", "Golden basket"],
+    kg: n => `${n} kg`, next: "Next", goldNote: "Completes any pair",
+    wants: name => `wants ${name}`, waits: n => `${n} move${n > 1 ? "s" : ""}`,
+    served: n => `Happy customer!\n+${n}`, gone: "The customer left", customerAria: (name, n) => `A customer wants ${name}, waits ${n} more moves`,
     sold: n => `Sold! +${n}`, combo: n => `Combo ×${n}`, comboAria: (n, left) => `Combo ×${n}, ${left} moves to keep it`,
     tip: "That would tip\nthe scale!", full: "This pan is full",
     overTitle: "No safe spot left", overWhy: name => `No pan can take the ${name.toLowerCase()} without tipping or overflowing.`,
@@ -182,8 +225,10 @@ const STR = {
   tr: {
     title: "Pazar Terazisi", best: n => `En iyi ${n}`,
     hint: "Ürünü asmak için bir kefeye dokun.\nAynı kefede 3 aynı ürün satılır.",
-    names: ["Elma", "Portakal", "Kavun", "Patlıcan", "Karpuz"],
-    kg: n => `${n} kg`, next: "Sıradaki",
+    names: ["Elma", "Portakal", "Kavun", "Patlıcan", "Karpuz", "Altın sepet"],
+    kg: n => `${n} kg`, next: "Sıradaki", goldNote: "Her ikiliyi tamamlar",
+    wants: name => `${name} istiyor`, waits: n => `${n} hamle`,
+    served: n => `Mutlu müşteri!\n+${n}`, gone: "Müşteri gitti", customerAria: (name, n) => `Bir müşteri ${name} istiyor, ${n} hamle daha bekler`,
     sold: n => `Satıldı! +${n}`, combo: n => `Kombo ×${n}`, comboAria: (n, left) => `Kombo ×${n}, korumak için ${left} hamle`,
     tip: "Bu, teraziyi\ndevirir!", full: "Bu kefe dolu",
     overTitle: "Güvenli yer kalmadı", overWhy: name => `${name} için uygun kefe kalmadı: ya dolu ya da terazi devrilir.`,
@@ -193,7 +238,8 @@ const STR = {
     newGame: "Yeni oyun", sound: "Ses", panAria: (i, kg, n) => `Kefe ${i + 1}: ${kg} kg, ${n} ürün`,
   },
 };
-const COLORS = ["#e86a6a", "#e8956a", "#e9c46a", "#a98bd6", "#6cc08b"];
+const COLORS = ["#e86a6a", "#e8956a", "#e9c46a", "#a98bd6", "#6cc08b", "#ffd54a"];
+const FACES = ["👵", "👴", "👩", "👨", "🧕", "🧔"];
 
 // ---------- state ----------
 const store = {
@@ -209,7 +255,7 @@ let busy = false, over = false;
 const save = () => store.set("bs-state", S);
 const rand = Math.random;
 function newGame() {
-  S = { pans: [[], [], [], []], cur: drawItem(rand, 0), nxt: drawItem(rand, 0), score: 0, combo: 0, comboLeft: 0, maxCombo: 0 };
+  S = { pans: [[], [], [], []], cur: drawItem(rand, 0), nxt: drawItem(rand, 0), score: 0, combo: 0, comboLeft: 0, maxCombo: 0, order: { gap: 3 } };
   over = false; busy = false;
   $("over").classList.remove("show");
   save(); render(true);
@@ -317,9 +363,35 @@ function animate() {
 }
 function itemEl(t, big) {
   const d = document.createElement("div");
-  d.className = "item"; d.style.background = COLORS[t]; d.textContent = ITEMS[t].w;
-  d.setAttribute("aria-label", `${tx.names[t]}, ${tx.kg(ITEMS[t].w)}`);
+  d.className = "item" + (t === GOLD ? " gold" : ""); d.style.background = COLORS[t]; d.textContent = t === GOLD ? "★" : ITEMS[t].w;
+  d.setAttribute("aria-label", t === GOLD ? `${tx.names[t]}: ${tx.goldNote}` : `${tx.names[t]}, ${tx.kg(ITEMS[t].w)}`);
   return d;
+}
+function drawCustomer(arrived) {
+  const c = $("customer"), o = S.order;
+  c.classList.toggle("urgent", o.t != null && o.left <= 2);
+  if (o.t == null) { c.replaceChildren(); c.removeAttribute("aria-label"); return; }
+  const face = document.createElement("span"); face.className = "face"; face.textContent = FACES[o.face || 0];
+  const want = document.createElement("span"); want.className = "want";
+  want.append(itemEl(o.t), tx.wants(tx.names[o.t]));
+  const wait = document.createElement("small"); wait.textContent = "· " + tx.waits(o.left);
+  c.replaceChildren(face, want, wait);
+  c.setAttribute("aria-label", tx.customerAria(tx.names[o.t], o.left));
+  if (arrived) { c.classList.remove("arrive"); void c.offsetWidth; c.classList.add("arrive"); }
+}
+// A few coins fly from the pan up to the score.
+function coins(i, n) {
+  if (reduced) return;
+  const from = pans[i].hit.getBoundingClientRect(), to = $("score").getBoundingClientRect();
+  for (let k = 0; k < n; k++) {
+    const c = document.createElement("div"); c.className = "coin";
+    const x = from.left + from.width / 2 + (k - n / 2) * 10, y = from.top + from.height * 0.4;
+    c.style.left = x + "px"; c.style.top = y + "px";
+    document.body.appendChild(c);
+    c.animate([{ transform: "translate(0,0) scale(1)" }, { transform: `translate(${(to.left + to.width / 2 - x) * 0.4}px,-40px) scale(1.2)`, offset: 0.35 },
+      { transform: `translate(${to.left + to.width / 2 - x}px,${to.top + to.height / 2 - y}px) scale(.6)`, opacity: 0.6 }],
+      { duration: 650 + k * 70, easing: "ease-in" }).onfinish = () => c.remove();
+  }
 }
 function drawCombo(bump) {
   const on = S.combo > 0;
@@ -339,12 +411,12 @@ function render(snap) {
   $("curItem").replaceChildren(itemEl(S.cur, true));
   $("curName").innerHTML = "";
   $("curName").append(tx.names[S.cur]);
-  const small = document.createElement("small"); small.textContent = tx.kg(ITEMS[S.cur].w); $("curName").append(small);
+  const small = document.createElement("small"); small.textContent = S.cur === GOLD ? tx.goldNote : tx.kg(ITEMS[S.cur].w); $("curName").append(small);
   $("nxt").replaceChildren(itemEl(S.nxt));
   $("score").textContent = S.score;
   $("best").textContent = tx.best(best);
   $("sound").classList.toggle("off", !soundOn);
-  drawCombo();
+  drawCombo(); drawCustomer();
 }
 let msgTimer;
 function say(text, warn) {
@@ -396,33 +468,37 @@ function tap(i) {
     return;
   }
   busy = true;
-  const t = S.cur;
+  const t = res.as; // a golden basket has now become a real item
   [S.combo, S.comboLeft] = comboStep(S.combo, S.comboLeft, res.sold);
   S.maxCombo = Math.max(S.maxCombo, S.combo);
+  const o = orderStep(S.order, res.sold ? t : -1, rand, S.score);
   if (res.sold) {
     // Show the third item landing, then the three sold items lifting away.
     S.pans[i] = S.pans[i].concat(t);
     drawPanItems(i);
-    const gain = saleScore(t, S.combo);
+    const sale = saleScore(t, S.combo), gain = sale * (o.served ? 1 + ORDER_BONUS : 1);
     S.score += gain;
     setTimeout(() => {
       let n = 3;
       [...pans[i].items.children].forEach((c, k) => { if (S.pans[i][k] === t && n-- > 0) c.firstChild.classList.add("sold"); });
-      say(tx.sold(gain));
-      tone([0, 1, 2, 3].map(j => note(j + Math.min(S.combo, 6) * 2)), 0.2, 0.08); buzz([30, 40, 30]);
+      say(o.served ? tx.served(gain) : tx.sold(gain));
+      coins(i, o.served ? 8 : 4);
+      tone([0, 1, 2, 3, ...(o.served ? [4, 5, 6] : [])].map(j => note(j + Math.min(S.combo, 6) * 2)), 0.2, 0.08); buzz([30, 40, 30]);
       drawCombo(true);
     }, 200);
-    setTimeout(() => finish(res), 650);
+    setTimeout(() => finish(res, o), 650);
   } else {
     tone([180 + ITEMS[t].w * 25], 0.1); buzz(12);
-    finish(res);
+    finish(res, o);
   }
 }
-function finish(res) {
-  S.pans = res.pans;
+function finish(res, o) {
+  S.pans = res.pans; S.order = o.next;
+  if (o.gone) say(tx.gone);
+  if (o.arrived) tone([note(7), note(9)], 0.12, 0.1);
   S.cur = S.nxt; S.nxt = drawItem(rand, S.score);
   if (S.score > best) { best = S.score; store.set("bs-best", best); }
-  save(); render();
+  save(); render(); if (o.arrived) drawCustomer(true);
   if (!legalPans(S.pans, S.cur).length) return gameOver();
   busy = false;
 }
@@ -444,7 +520,8 @@ $("restart").onclick = () => {
 $("sound").onclick = () => { soundOn = !soundOn; store.set("bs-sound", soundOn); render(); tone([523], 0.1); };
 document.addEventListener("contextmenu", e => e.preventDefault());
 
-const resumable = S && Array.isArray(S.pans) && S.pans.length === PANS && ITEMS[S.cur] && ITEMS[S.nxt];
+const resumable = S && Array.isArray(S.pans) && S.pans.length === PANS && COLORS[S.cur] && COLORS[S.nxt];
+if (resumable && !S.order) S.order = { gap: 2 }; // games saved before customers existed
 if (resumable) { render(true); if (!legalPans(S.pans, S.cur).length) gameOver(); } else newGame();
 </script>
 </body>

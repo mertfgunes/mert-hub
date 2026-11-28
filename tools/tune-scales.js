@@ -9,16 +9,19 @@ for (const a of args.slice(1)) {
   const m = a.match(/^([A-Z_]+)=(.+)$/);
   if (m) rules = rules.replace(new RegExp(`\\b${m[1]} = [^,;]+`), `${m[1]} = ${m[2]}`);
 }
-const G = new Function(rules + "; return { put, legalPans, tilts, comboStep, saleScore, drawItem, SUB_LIMIT, MAIN_LIMIT, CAP };")();
+const G = new Function(rules + "; return { put, legalPans, tilts, comboStep, saleScore, drawItem, orderStep, SUB_LIMIT, MAIN_LIMIT, CAP, ORDER_BONUS };")();
 
 function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 // How a sensible player rates a position after a move.
+let order = {}; // the customer the bots are currently serving (set by play())
 function value(res, i, t) {
+  t = res.as;
   const tl = G.tilts(res.pans);
   const risk = Math.abs(tl.left) / G.SUB_LIMIT + Math.abs(tl.right) / G.SUB_LIMIT + Math.abs(tl.main) / G.MAIN_LIMIT;
   const same = res.pans[i].filter(x => x === t).length;
   const room = res.pans.reduce((s, p) => s + (G.CAP - p.length), 0);
-  return res.sold * 10 + (res.sold ? 0 : same * 2) - risk * 3 + room * 0.1;
+  const wanted = order.t === t ? (res.sold ? 12 : same * 2) : 0;
+  return res.sold * 10 + (res.sold ? 0 : same * 2) + wanted - risk * 3 + room * 0.1;
 }
 const casual = (pans, t) => {
   let best = null;
@@ -39,19 +42,23 @@ const careful = (pans, t, nxt) => {
 };
 function play(bot, seed, cap = 1500) {
   const rand = mulberry32(seed);
-  let pans = [[], [], [], []], score = 0, combo = 0, left = 0, cur = G.drawItem(rand, 0), nxt = G.drawItem(rand, 0), moves = 0;
+  let pans = [[], [], [], []], score = 0, combo = 0, left = 0, cur = G.drawItem(rand, 0), nxt = G.drawItem(rand, 0), moves = 0, served = 0;
+  order = { gap: 3 };
   for (; moves < cap; moves++) {
     const r = bot(pans, cur, nxt);
     if (!r) break;
     [combo, left] = G.comboStep(combo, left, r.sold);
-    if (r.sold) score += G.saleScore(cur, combo);
-    pans = r.pans; cur = nxt; nxt = G.drawItem(rand, score);
+    const o = G.orderStep(order, r.sold ? r.as : -1, rand, score);
+    if (r.sold) score += G.saleScore(r.as, combo) * (o.served ? 1 + G.ORDER_BONUS : 1);
+    if (o.served) served++;
+    order = o.next; pans = r.pans; cur = nxt; nxt = G.drawItem(rand, score);
   }
-  return { moves, score };
+  return { moves, score, served };
 }
 const q = (a, p) => a[Math.min(a.length - 1, Math.floor(a.length * p))];
 for (const [name, bot] of [["casual", casual], ["careful", careful]]) {
   const res = Array.from({ length: games }, (_, s) => play(bot, s + 1));
   const mv = res.map(r => r.moves).sort((a, b) => a - b), sc = res.map(r => r.score).sort((a, b) => a - b);
-  console.log(`${name.padEnd(8)} moves p10 ${q(mv, .1)}  median ${q(mv, .5)}  p90 ${q(mv, .9)}  capped ${mv.filter(m => m >= 1500).length}/${games}  | score median ${q(sc, .5)}`);
+  const sv = res.map(r => r.served).sort((a, b) => a - b);
+  console.log(`${name.padEnd(8)} moves p10 ${q(mv, .1)}  median ${q(mv, .5)}  p90 ${q(mv, .9)}  capped ${mv.filter(m => m >= 1500).length}/${games}  | score median ${q(sc, .5)} | customers served median ${q(sv, .5)}`);
 }
