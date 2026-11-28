@@ -69,6 +69,7 @@ header{width:100%;max-width:520px;display:flex;align-items:center;justify-conten
 #customer.arrive{animation:arrive .4s ease-out}
 @keyframes arrive{from{transform:translateX(30px);opacity:0}}
 .item.gold{background:radial-gradient(circle at 35% 30%,#fff3b0 0,#ffd54a 40%,#c99a1e 100%)!important}
+.item.falling{position:fixed;z-index:6;width:40px;height:40px;font-size:18px;pointer-events:none}
 .coin{position:fixed;z-index:6;width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#e9b83a 60%,#a8781a);pointer-events:none}
 #hand{display:flex;align-items:center;justify-content:center;gap:22px;min-height:96px}
 .item{display:grid;place-items:center;border-radius:50%;font-family:var(--arcade);font-weight:700;color:#241c10;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2),inset 0 3px 0 rgba(255,255,255,.25)}
@@ -387,6 +388,24 @@ function drawCustomer(arrived) {
   c.setAttribute("aria-label", tx.customerAria(tx.names[o.t], o.left));
   if (arrived) { c.classList.remove("arrive"); void c.offsetWidth; c.classList.add("arrive"); }
 }
+// A tipping move: the scale lurches past its limit and the item tumbles off the pan.
+function tumble(i, item) {
+  const hyp = S.pans.map(p => p.slice());
+  hyp[i].push(resolve(S.pans[i], item));
+  const t = tilts(hyp), c = (v, lim) => Math.max(-1.6, Math.min(1.6, v / lim)) * MAXDEG;
+  target.main = c(t.main, MAIN_LIMIT); target.left = c(t.left, SUB_LIMIT); target.right = c(t.right, SUB_LIMIT);
+  if (reduced) { Object.assign(ang, target); drawScale(); } else animate();
+  if (reduced) return;
+  setTimeout(() => {
+    const r = pans[i].hit.getBoundingClientRect(), out = i < 2 ? -1 : 1; // falls off the outer side
+    const el = itemEl(item); el.classList.add("falling");
+    el.style.left = r.left + r.width / 2 - 20 + "px"; el.style.top = r.top + r.height * 0.35 + "px";
+    document.body.appendChild(el);
+    el.animate([{ transform: "translate(0,0) rotate(0deg)" }, { transform: `translate(${out * 30}px,-24px) rotate(${out * 50}deg)`, offset: 0.22 },
+      { transform: `translate(${out * 110}px,${innerHeight - r.top + 40}px) rotate(${out * 300}deg)` }],
+      { duration: 950, easing: "cubic-bezier(.4,0,.85,.5)" }).onfinish = () => el.remove();
+  }, 180);
+}
 // A few coins fly from the pan up to the score.
 function coins(i, n) {
   if (reduced) return;
@@ -475,11 +494,13 @@ function tap(i) {
     say(tx.fell(tx.names[S.cur]), true);
     pans[i].g.classList.remove("deny"); void pans[i].g.getBBox(); pans[i].g.classList.add("deny");
     tone([150, 130], 0.12, 0.1, "square"); buzz([60, 40, 60]);
+    const dropped = S.cur;
     S.hearts--;
     [S.combo, S.comboLeft] = comboStep(S.combo, S.comboLeft, 0);
     render();
+    tumble(i, dropped);
     $("hearts").classList.remove("hit"); void $("hearts").offsetWidth; $("hearts").classList.add("hit");
-    return setTimeout(() => finish({ pans: S.pans }, orderStep(S.order, -1, rand, S.score)), 500);
+    return setTimeout(() => finish({ pans: S.pans }, orderStep(S.order, -1, rand, S.score)), 750);
   }
   const t = res.as; // a golden basket has now become a real item
   [S.combo, S.comboLeft] = comboStep(S.combo, S.comboLeft, res.sold);
