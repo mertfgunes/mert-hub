@@ -11,6 +11,8 @@
 <title>Number Slide</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap">
+<!-- Digits only, from Silkscreen: Pixelify Sans draws 2, 5 and 8 too alike. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&text=0123456789&display=swap">
 <style>
 /* Layout: two screens. A level map (4 episodes of 10), and the board: moves and target on top, the sliding tiles, restart below. */
 :root{
@@ -18,7 +20,7 @@
   padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);
   --bg:#1b1d26; --ink:#f1ece4; --dim:#b0b3c2; --warm:#ecd08f; --line:rgba(255,255,255,.2); --tray:#2a2d3a;
   --body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
-  --arcade:"Pixelify Sans",var(--body);
+  --arcade:"Silkscreen","Pixelify Sans",var(--body);
   --tile:80px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}

@@ -11,6 +11,8 @@
 <title>Bazaar Scales</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap">
+<!-- Digits only, from Silkscreen: Pixelify Sans draws 2, 5 and 8 too alike. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&text=0123456789&display=swap">
 <style>
 /* Layout: one phone screen. Score on top, combo meter, a hanging market scale with four pans, the item in your hand below. */
 :root{
@@ -18,7 +20,7 @@
   padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);
   --bg:#1a1d2b; --ink:#eef0f4; --dim:#a7adc2; --warm:#ecd08f; --line:rgba(255,255,255,.2); --brass:#c9a86a; --danger:#f0a08f;
   --body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
-  --arcade:"Pixelify Sans",var(--body);
+  --arcade:"Silkscreen","Pixelify Sans",var(--body);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--body);overflow:hidden;overscroll-behavior:none}
@@ -58,7 +60,7 @@ header{width:100%;max-width:520px;display:flex;align-items:center;justify-conten
 
 #customer{display:flex;align-items:center;justify-content:center;gap:10px;min-height:54px;font-size:19px}
 #customer .face{font-size:34px;line-height:1}
-#customer .want{display:flex;align-items:center;gap:8px;font-family:var(--arcade);font-size:20px}
+#customer .want{display:flex;align-items:center;gap:8px;font-family:var(--arcade);font-size:20px;word-spacing:.2em}
 #customer .item{width:30px;height:30px;font-size:14px}
 #customer small{color:var(--dim);font-size:16px}
 #customer.urgent small{color:var(--danger)}

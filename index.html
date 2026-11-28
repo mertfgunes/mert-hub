@@ -14,6 +14,8 @@
 <title>Mert Hub</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap">
+<!-- Digits only, from Silkscreen: Pixelify Sans draws 2, 5 and 8 too alike. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&text=0123456789&display=swap">
 <style>
 /* Layout: a quiet list, like a phone's own settings screen. One row per game; a game opens full screen under a thin bar. */
 :root{
@@ -21,7 +23,7 @@
   padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);
   --bg:#eef0f2; --surface:#ffffff; --ink:#1f2428; --muted:#67707a; --line:#dde1e5; --accent:#2f6f73;
   --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
-  --arcade:"Pixelify Sans",var(--font); /* pixel font for names, buttons and numbers; sentences stay in --font */
+  --arcade:"Silkscreen","Pixelify Sans",var(--font); /* pixel font for names, buttons and numbers; sentences stay in --font */
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15181b;--surface:#1e2226;--ink:#e9ecee;--muted:#9aa3ab;--line:#2c3237;--accent:#86bfc0;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#15181b;--surface:#1e2226;--ink:#e9ecee;--muted:#9aa3ab;--line:#2c3237;--accent:#86bfc0;color-scheme:dark}
