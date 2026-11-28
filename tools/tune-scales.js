@@ -9,7 +9,7 @@ for (const a of args.slice(1)) {
   const m = a.match(/^([A-Z_]+)=(.+)$/);
   if (m) rules = rules.replace(new RegExp(`\\b${m[1]} = [^,;]+`), `${m[1]} = ${m[2]}`);
 }
-const G = new Function(rules + "; return { put, legalPans, tilts, comboStep, saleScore, drawItem, orderStep, SUB_LIMIT, MAIN_LIMIT, CAP, ORDER_BONUS };")();
+const G = new Function(rules + "; return { put, legalPans, tilts, comboStep, saleScore, drawItem, orderStep, SUB_LIMIT, MAIN_LIMIT, CAP, ORDER_BONUS, HEARTS };")();
 
 function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 // How a sensible player rates a position after a move.
@@ -42,11 +42,11 @@ const careful = (pans, t, nxt) => {
 };
 function play(bot, seed, cap = 1500) {
   const rand = mulberry32(seed);
-  let pans = [[], [], [], []], score = 0, combo = 0, left = 0, cur = G.drawItem(rand, 0), nxt = G.drawItem(rand, 0), moves = 0, served = 0;
+  let pans = [[], [], [], []], score = 0, combo = 0, left = 0, cur = G.drawItem(rand, 0), nxt = G.drawItem(rand, 0), moves = 0, served = 0, hearts = G.HEARTS;
   order = { gap: 3 };
   for (; moves < cap; moves++) {
-    const r = bot(pans, cur, nxt);
-    if (!r) break;
+    const r = bot(pans, cur, nxt) || { pans, sold: 0, as: -1, dropped: true }; // nothing fits: the item falls off
+    if (r.dropped && --hearts <= 0) break;
     [combo, left] = G.comboStep(combo, left, r.sold);
     const o = G.orderStep(order, r.sold ? r.as : -1, rand, score);
     if (r.sold) score += G.saleScore(r.as, combo) * (o.served ? 1 + G.ORDER_BONUS : 1);

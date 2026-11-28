@@ -30,6 +30,9 @@ header{width:100%;max-width:520px;display:flex;align-items:center;justify-conten
 .scores{text-align:center;flex:1}
 #score{font-family:var(--arcade);font-size:46px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 #best{font-family:var(--arcade);font-size:18px;color:var(--warm);margin-top:4px}
+#hearts{font-size:20px;letter-spacing:4px;color:#f0806f;margin-top:2px}
+#hearts .lost{opacity:.2}
+#hearts.hit{animation:deny .4s}
 .icon{width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:none;font-size:24px;display:grid;place-items:center;cursor:pointer;position:relative;flex:none}
 .icon:active{transform:scale(.94)}
 .icon:focus-visible,#over button:focus-visible{outline:3px solid var(--warm);outline-offset:3px}
@@ -92,7 +95,7 @@ header{width:100%;max-width:520px;display:flex;align-items:center;justify-conten
 <div id="app">
   <header>
     <button class="icon" id="restart">↻</button>
-    <div class="scores"><div id="score">0</div><div id="best"></div></div>
+    <div class="scores"><div id="score">0</div><div id="best"></div><div id="hearts" aria-live="polite"></div></div>
     <button class="icon" id="sound">♪</button>
   </header>
   <div id="status" aria-live="polite">
@@ -115,7 +118,7 @@ header{width:100%;max-width:520px;display:flex;align-items:center;justify-conten
 /*RULES*/
 // Shared with the tuning script (tools/tune-scales.js): keep this block free of DOM code.
 // Four pans: 0 and 1 hang from the left arm, 2 and 3 from the right arm.
-const PANS = 4, CAP = 6, COMBO_KEEP = 2;
+const PANS = 4, CAP = 6, COMBO_KEEP = 2, HEARTS = 3; // an item that would tip the scale (or overfill a pan) falls off and costs a heart
 const SUB_LIMIT = 7, MAIN_LIMIT = 9; // most a small arm / the main beam may lean (kg); tuned with tools/tune-scales.js
 const ITEMS = [ // weight in kg, and the score at which it starts to appear
   { w: 1, at: 0 }, { w: 2, at: 0 }, { w: 3, at: 0 }, { w: 4, at: 400 }, { w: 5, at: 1200 },
@@ -216,8 +219,8 @@ const STR = {
     wants: name => `wants ${name}`, waits: n => `${n} move${n > 1 ? "s" : ""}`,
     served: n => `Happy customer!\n+${n}`, gone: "The customer left", customerAria: (name, n) => `A customer wants ${name}, waits ${n} more moves`,
     sold: n => `Sold! +${n}`, combo: n => `Combo ×${n}`, comboAria: (n, left) => `Combo ×${n}, ${left} moves to keep it`,
-    tip: "That would tip\nthe scale!", full: "This pan is full",
-    overTitle: "No safe spot left", overWhy: name => `No pan can take the ${name.toLowerCase()} without tipping or overflowing.`,
+    fell: name => `The ${name.toLowerCase()} fell off!\n−1 ♥`, hearts: n => `${n} hearts left`,
+    overTitle: "Out of hearts", overWhy: "Three items fell off the scale.",
     yourScore: n => `Your score: ${n}`, newBest: "★ New best score! ★", bestIs: n => `Best: ${n}`,
     bestCombo: n => `Best combo this game: ×${n}`, playAgain: "Play again",
     restartQ: "Start a new game?", scoreNow: n => `Your score now: ${n}`, yesNew: "Yes, new game", keep: "Keep playing",
@@ -232,8 +235,8 @@ const STR = {
     wants: name => `${name} istiyor`, waits: n => `${n} hamle`,
     served: n => `Mutlu müşteri!\n+${n}`, gone: "Müşteri gitti", customerAria: (name, n) => `Bir müşteri ${name} istiyor, ${n} hamle daha bekler`,
     sold: n => `Satıldı! +${n}`, combo: n => `Kombo ×${n}`, comboAria: (n, left) => `Kombo ×${n}, korumak için ${left} hamle`,
-    tip: "Bu, teraziyi\ndevirir!", full: "Bu kefe dolu",
-    overTitle: "Güvenli yer kalmadı", overWhy: name => `${name} için uygun kefe kalmadı: ya dolu ya da terazi devrilir.`,
+    fell: name => `${name} düştü!\n−1 ♥`, hearts: n => `${n} kalp kaldı`,
+    overTitle: "Kalpler bitti", overWhy: "Teraziden üç ürün düştü.",
     yourScore: n => `Puanın: ${n}`, newBest: "★ Yeni rekor! ★", bestIs: n => `En iyi: ${n}`,
     bestCombo: n => `Bu oyunun en iyi kombosu: ×${n}`, playAgain: "Tekrar oyna",
     restartQ: "Yeni oyun başlasın mı?", scoreNow: n => `Şu anki puanın: ${n}`, yesNew: "Evet, yeni oyun", keep: "Oynamaya devam",
@@ -257,7 +260,7 @@ let busy = false, over = false;
 const save = () => store.set("bs-state", S);
 const rand = Math.random;
 function newGame() {
-  S = { pans: [[], [], [], []], cur: drawItem(rand, 0), nxt: drawItem(rand, 0), score: 0, combo: 0, comboLeft: 0, maxCombo: 0, order: { gap: 3 } };
+  S = { pans: [[], [], [], []], cur: drawItem(rand, 0), nxt: drawItem(rand, 0), score: 0, combo: 0, comboLeft: 0, maxCombo: 0, order: { gap: 3 }, hearts: HEARTS };
   over = false; busy = false;
   $("over").classList.remove("show");
   save(); render(true);
@@ -417,6 +420,8 @@ function render(snap) {
   $("nxt").replaceChildren(itemEl(S.nxt));
   $("score").textContent = S.score;
   $("best").textContent = tx.best(best);
+  $("hearts").innerHTML = [...Array(HEARTS)].map((_, k) => `<span${k < S.hearts ? "" : ' class="lost"'}>♥</span>`).join("");
+  $("hearts").setAttribute("aria-label", tx.hearts(S.hearts));
   $("sound").classList.toggle("off", !soundOn);
   drawCombo(); drawCustomer();
 }
@@ -462,14 +467,17 @@ const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch {
 function tap(i) {
   if (busy || over) return;
   const res = put(S.pans, i, S.cur);
-  if (!res) {
-    const full = S.pans[i].length >= CAP;
-    say(full ? tx.full : tx.tip, true);
-    pans[i].g.classList.remove("deny"); void pans[i].g.getBBox(); pans[i].g.classList.add("deny");
-    tone([150, 130], 0.12, 0.1, "square"); buzz(40);
-    return;
-  }
   busy = true;
+  if (!res) {
+    say(tx.fell(tx.names[S.cur]), true);
+    pans[i].g.classList.remove("deny"); void pans[i].g.getBBox(); pans[i].g.classList.add("deny");
+    tone([150, 130], 0.12, 0.1, "square"); buzz([60, 40, 60]);
+    S.hearts--;
+    [S.combo, S.comboLeft] = comboStep(S.combo, S.comboLeft, 0);
+    render();
+    $("hearts").classList.remove("hit"); void $("hearts").offsetWidth; $("hearts").classList.add("hit");
+    return setTimeout(() => finish({ pans: S.pans }, orderStep(S.order, -1, rand, S.score)), 500);
+  }
   const t = res.as; // a golden basket has now become a real item
   [S.combo, S.comboLeft] = comboStep(S.combo, S.comboLeft, res.sold);
   S.maxCombo = Math.max(S.maxCombo, S.combo);
@@ -501,13 +509,13 @@ function finish(res, o) {
   S.cur = S.nxt; S.nxt = drawItem(rand, S.score);
   if (S.score > best) { best = S.score; store.set("bs-best", best); }
   save(); render(); if (o.arrived) drawCustomer(true);
-  if (!legalPans(S.pans, S.cur).length) return gameOver();
+  if (S.hearts <= 0) return gameOver();
   busy = false;
 }
 function gameOver() {
   over = true;
   const isBest = S.score > 0 && S.score >= best;
-  const lines = [[tx.overWhy(tx.names[S.cur])], [tx.yourScore(S.score), "gold"], [isBest ? tx.newBest : tx.bestIs(best)]];
+  const lines = [[tx.overWhy], [tx.yourScore(S.score), "gold"], [isBest ? tx.newBest : tx.bestIs(best)]];
   if (S.maxCombo > 1) lines.push([tx.bestCombo(S.maxCombo)]);
   store.set("bs-state", null);
   tone([note(4), note(2), note(0)], 0.4, 0.25);
@@ -524,7 +532,8 @@ document.addEventListener("contextmenu", e => e.preventDefault());
 
 const resumable = S && Array.isArray(S.pans) && S.pans.length === PANS && COLORS[S.cur] && COLORS[S.nxt];
 if (resumable && !S.order) S.order = { gap: 2 }; // games saved before customers existed
-if (resumable) { render(true); if (!legalPans(S.pans, S.cur).length) gameOver(); } else newGame();
+if (resumable && !(S.hearts > 0)) S.hearts = HEARTS; // ...or before hearts
+if (resumable) render(true); else newGame();
 </script>
 </body>
 </html>
