@@ -61,11 +61,10 @@ header{width:100%;max-width:520px;display:flex;align-items:center;justify-conten
 #msg.warn{color:var(--danger)}
 @keyframes msg{0%{opacity:0;transform:translateY(8px)}15%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}
 
-#customer{display:flex;align-items:center;justify-content:center;gap:10px;min-height:54px;font-size:19px}
-#customer .face{font-size:34px;line-height:1}
-#customer .want{display:flex;align-items:center;gap:8px;font-family:var(--arcade);font-size:20px;word-spacing:.2em}
-#customer .item{width:30px;height:30px;font-size:14px}
-#customer small{color:var(--dim);font-size:16px}
+#customer{display:flex;align-items:center;justify-content:center;gap:12px;min-height:64px;text-align:left}
+#customer .face{font-size:38px;line-height:1}
+#customer .want{font-family:var(--arcade);font-size:21px;word-spacing:.2em}
+#customer small{display:block;color:var(--dim);font-size:15px;margin-top:3px}
 #customer.urgent small{color:var(--danger)}
 #customer.arrive{animation:arrive .4s ease-out}
 @keyframes arrive{from{transform:translateX(30px);opacity:0}}
@@ -216,7 +215,8 @@ const STR = {
     hint: "Tap a pan to hang your item.\n3 of the same in one pan are sold.",
     names: ["Apple", "Orange", "Melon", "Eggplant", "Watermelon", "Golden basket"],
     kg: n => `${n} kg`, next: "Next", goldNote: "Completes any pair",
-    wants: name => `wants ${name}`, waits: n => `${n} move${n > 1 ? "s" : ""}`,
+    wants: t => `wants 3 ${["apples", "oranges", "melons", "eggplants", "watermelons"][t]}`,
+    howTo: n => `Collect 3 in one pan → ×3 points · ${n} move${n > 1 ? "s" : ""} left`,
     served: n => `Happy customer!\n+${n}`, gone: "The customer left", customerAria: (name, n) => `A customer wants ${name}, waits ${n} more moves`,
     sold: n => `Sold! +${n}`, combo: n => `Combo ×${n}`, comboAria: (n, left) => `Combo ×${n}, ${left} moves to keep it`,
     fell: name => `The ${name.toLowerCase()} fell off!\n−1 ♥`, hearts: n => `${n} hearts left`,
@@ -232,7 +232,8 @@ const STR = {
     hint: "Ürünü asmak için bir kefeye dokun.\nAynı kefede 3 aynı ürün satılır.",
     names: ["Elma", "Portakal", "Kavun", "Patlıcan", "Karpuz", "Altın sepet"],
     kg: n => `${n} kg`, next: "Sıradaki", goldNote: "Her ikiliyi tamamlar",
-    wants: name => `${name} istiyor`, waits: n => `${n} hamle`,
+    wants: t => `3 ${["elma", "portakal", "kavun", "patlıcan", "karpuz"][t]} istiyor`,
+    howTo: n => `Aynı kefede 3 tane biriktir → ×3 puan · ${n} hamle kaldı`,
     served: n => `Mutlu müşteri!\n+${n}`, gone: "Müşteri gitti", customerAria: (name, n) => `Bir müşteri ${name} istiyor, ${n} hamle daha bekler`,
     sold: n => `Satıldı! +${n}`, combo: n => `Kombo ×${n}`, comboAria: (n, left) => `Kombo ×${n}, korumak için ${left} hamle`,
     fell: name => `${name} düştü!\n−1 ♥`, hearts: n => `${n} kalp kaldı`,
@@ -245,6 +246,7 @@ const STR = {
 };
 const COLORS = ["#e86a6a", "#e8956a", "#e9c46a", "#a98bd6", "#6cc08b", "#ffd54a"];
 const FACES = ["👵", "👴", "👩", "👨", "🧕", "🧔"];
+const FRUIT = ["🍎", "🍊", "🍈", "🍆", "🍉"]; // in the customer's request, instead of a weight badge that reads like a count
 
 // ---------- state ----------
 const store = {
@@ -377,10 +379,11 @@ function drawCustomer(arrived) {
   c.classList.toggle("urgent", o.t != null && o.left <= 2);
   if (o.t == null) { c.replaceChildren(); c.removeAttribute("aria-label"); return; }
   const face = document.createElement("span"); face.className = "face"; face.textContent = FACES[o.face || 0];
-  const want = document.createElement("span"); want.className = "want";
-  want.append(itemEl(o.t), tx.wants(tx.names[o.t]));
-  const wait = document.createElement("small"); wait.textContent = "· " + tx.waits(o.left);
-  c.replaceChildren(face, want, wait);
+  const text = document.createElement("div"), want = document.createElement("div"), how = document.createElement("small");
+  want.className = "want"; want.textContent = `${FRUIT[o.t]} ${tx.wants(o.t)}`;
+  how.textContent = tx.howTo(o.left);
+  text.append(want, how);
+  c.replaceChildren(face, text);
   c.setAttribute("aria-label", tx.customerAria(tx.names[o.t], o.left));
   if (arrived) { c.classList.remove("arrive"); void c.offsetWidth; c.classList.add("arrive"); }
 }

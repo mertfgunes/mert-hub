@@ -1,6 +1,6 @@
 // Offline support for the installed app. Saved copy first, so the app opens instantly even on a
 // weak connection; a fresh copy is fetched in the background and used from the next launch.
-const CACHE = "mert-hub-v7";
+const CACHE = "mert-hub-v8";
 const FILES = ["./", "index.html", "games/lantern-night.html", "games/calm-blocks.html", "games/bazaar-scales.html", "games/number-slide.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
@@ -14,13 +14,15 @@ self.addEventListener("activate", e => {
 });
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
-  // Our own files are re-checked with the server (not the browser's short-term cache) on every refresh.
+  // Our own files are saved under their plain address (no "?…"), so there is only ever one copy of each,
+  // and are re-checked with the server (not the browser's short-term cache) on every refresh.
+  // Others (Google Fonts) keep their full address: their files differ only after the "?".
   const ours = new URL(e.request.url).origin === self.location.origin;
-  const update = caches.open(CACHE).then(c => (ours ? fetch(e.request.url, { cache: "no-cache" }) : fetch(e.request)).then(res => {
-    if (res.ok || res.type === "opaque") c.put(e.request, res.clone());
+  const key = ours ? e.request.url.split(/[?#]/)[0] : e.request;
+  const update = caches.open(CACHE).then(c => (ours ? fetch(key, { cache: "no-cache" }) : fetch(e.request)).then(res => {
+    if (res.ok || res.type === "opaque") c.put(key, res.clone());
     return res;
   }));
   e.waitUntil(update.catch(() => {}));
-  // ignoreSearch only for our own files: Google Fonts addresses differ only after the "?".
-  e.respondWith(caches.match(e.request, { ignoreSearch: ours }).then(saved => saved || update));
+  e.respondWith(caches.match(key).then(saved => saved || update));
 });
