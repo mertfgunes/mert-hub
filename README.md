@@ -4,9 +4,8 @@ A small home screen of calm phone and tablet games, in English and Turkish.
 
 - **Lantern Night / Fener Gecesi**: hang lanterns on a clock-face ring; 60 levels tuned by simulated players, plus an endless night with drifting stones and big-pop combos.
 - **Calm Blocks / Sakin Bloklar**: place shapes, clear lines, chain combos; gets harder as your score climbs.
-- **Bazaar Scales / Pazar Terazisi**: hang fruit on a four-pan market scale; sell three of a kind without letting a beam tip.
-- **Kilim Weaver / Kilim Dokuyucu**: slide the rows and columns of a loom until it matches a kilim pattern; 40 levels.
-- **Ferry Captain / Vapur Kaptanı**: sail between five Istanbul piers and get passengers home before their patience runs out.
+- **Bazaar Scales / Pazar Terazisi**: hang fruit on a four-pan market scale; sell three of a kind without letting a beam tip, serve customers for triple pay, and catch golden baskets.
+- **Number Slide / Sayı Kaydırmaca**: the sliding-number puzzle in 4 episodes (3×3 up to 5×5), with stars for solving in few moves; 40 levels.
 
 Play: https://mertfgunes.github.io/mert-hub/
 
@@ -32,7 +31,6 @@ Bot players that run the games' own rules, used to set the difficulty:
 - `tools/tune-endless.js`: Lantern Night endless mode: `node tools/tune-endless.js games/lantern-night.html`
 - `tools/calm-blocks-bots.js`: Calm Blocks difficulty; load into the game page and run `botGames(30, 150)`.
 - `tools/tune-scales.js`: Bazaar Scales limits: `node tools/tune-scales.js games/bazaar-scales.html SUB_LIMIT=7`
-- `tools/tune-ferry.js`: Ferry Captain arrival rate and patience: `node tools/tune-ferry.js games/ferry-captain.html LATE_TURNS=1000`
 - `tools/make-icons.py`: redraws the app icons: `python tools/make-icons.py .`
 
-Kilim Weaver needs no tuner: each level's move limit is its exact shortest solution plus a small allowance.
+Number Slide needs no tuner: each level is shuffled from solved, and its 3-star target is that shuffle route with loops cut out.
