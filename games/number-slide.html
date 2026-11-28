@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Number Slide">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1b1d26">
+<title>Number Slide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap">
+<style>
+/* Layout: two screens. A level map (4 episodes of 10), and the board: moves and target on top, the sliding tiles, restart below. */
+:root{
+  color-scheme:dark;
+  padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);
+  --bg:#1b1d26; --ink:#f1ece4; --dim:#b0b3c2; --warm:#ecd08f; --line:rgba(255,255,255,.2); --tray:#2a2d3a;
+  --body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --arcade:"Pixelify Sans",var(--body);
+  --tile:80px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--body);overflow:hidden;overscroll-behavior:none}
+button{font:inherit;color:inherit}
+button:focus-visible{outline:3px solid var(--warm);outline-offset:2px}
+.screen{height:100%}
+
+/* ---- map ---- */
+#map{overflow-y:auto;padding:18px max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px))}
+#map h1{font-family:var(--arcade);font-weight:700;font-size:30px;text-align:center;margin:6px 0 4px}
+#mapNote{text-align:center;color:var(--dim);font-size:17px;margin:0 0 6px}
+.chapter{max-width:420px;margin:22px auto 0}
+.chapter h2{font-family:var(--arcade);font-weight:600;font-size:19px;margin:0 0 12px;text-align:center}
+.chapter h2 small{display:block;font-family:var(--body);font-size:14px;color:var(--dim);font-weight:500;margin-bottom:2px}
+.levels{display:grid;grid-template-columns:repeat(5,1fr);gap:14px 12px;justify-items:center}
+.lv{width:60px;height:60px;border-radius:12px;border:1px solid var(--line);background:none;font-family:var(--arcade);font-size:22px;font-weight:600;cursor:pointer;position:relative}
+.lv.done{background:rgba(236,208,143,.16);border-color:transparent;color:var(--warm)}
+.lv.next{border:2px solid var(--warm)}
+.lv small{position:absolute;left:0;right:0;bottom:-15px;font-size:12px;letter-spacing:1px;color:var(--warm)}
+.lv:disabled{opacity:.3;cursor:default}
+
+/* ---- board ---- */
+#game{display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;padding:10px max(12px,env(safe-area-inset-right,0px)) 14px max(12px,env(safe-area-inset-left,0px))}
+header{width:100%;max-width:560px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hud{text-align:center;flex:1}
+#lvName{font-family:var(--arcade);font-size:15px;color:var(--dim);letter-spacing:.04em}
+#moves{font-family:var(--arcade);font-size:30px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+#target{font-size:16px;color:var(--dim);margin-top:2px}
+#target.over{color:#f0a08f}
+.icon{width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:none;font-size:24px;display:grid;place-items:center;cursor:pointer;position:relative;flex:none}
+.icon:active{transform:scale(.94)}
+#sound.off{opacity:.45}
+#sound.off::after{content:"";position:absolute;width:30px;height:2px;background:var(--ink);transform:rotate(-45deg)}
+
+#board{position:relative;background:var(--tray);border-radius:16px;padding:8px;box-sizing:content-box}
+.tile{position:absolute;left:8px;top:8px;width:var(--tile);height:var(--tile);border:0;border-radius:12px;display:grid;place-items:center;
+  font-family:var(--arcade);font-weight:700;font-size:calc(var(--tile)*.42);color:#221d14;cursor:pointer;padding:0;
+  box-shadow:inset 0 -5px 0 rgba(0,0,0,.18),inset 0 4px 0 rgba(255,255,255,.28);transition:transform .12s ease-out}
+.tile.ok::after{content:"";position:absolute;right:8px;bottom:8px;width:8px;height:8px;border-radius:50%;background:rgba(0,0,0,.35)}
+#hint{font-size:17px;color:var(--dim);margin:0;text-align:center;max-width:420px;text-wrap:balance;min-height:2.6em}
+.tool{min-height:52px;padding:10px 22px;border-radius:14px;border:1px solid var(--line);background:none;font-family:var(--arcade);font-size:19px;cursor:pointer}
+
+#over{position:fixed;inset:0;background:rgba(14,14,22,.95);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:10;text-align:center;padding:24px}
+#over.show{display:flex}
+#over h2{font-family:var(--arcade);font-size:32px;font-weight:700;margin:0;text-wrap:balance}
+#over p{font-size:20px;margin:0;max-width:380px;text-wrap:balance}
+#over p.gold{color:var(--warm);font-weight:600}
+#over p.stars{font-size:42px;letter-spacing:6px;color:var(--warm)}
+#over .btns{display:flex;flex-direction:column;gap:12px;margin-top:10px}
+#over button{font-family:var(--arcade);font-size:21px;font-weight:600;padding:15px 28px;min-width:240px;border:0;border-radius:14px;background:var(--warm);color:#2a2214;cursor:pointer}
+#over button.quiet{background:none;border:1px solid var(--line);color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.tile{transition:none}}
+</style>
+</head>
+<body>
+<section id="map" class="screen" hidden>
+  <h1 id="title"></h1>
+  <p id="mapNote"></p>
+  <div id="chapters"></div>
+</section>
+<section id="game" class="screen" hidden>
+  <header>
+    <button class="icon" id="toMap">☰</button>
+    <div class="hud"><div id="lvName"></div><div id="moves" aria-live="polite"></div><div id="target"></div></div>
+    <button class="icon" id="sound">♪</button>
+  </header>
+  <p id="hint"></p>
+  <div id="board" role="group"></div>
+  <button class="tool" id="restartLv"></button>
+</section>
+<div id="over" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+  <h2 id="overTitle"></h2>
+  <div id="overBody"></div>
+  <div class="btns" id="overBtns"></div>
+</div>
+<script>
+/*RULES*/
+// Pure game rules: keep this block free of DOM code. A board is an array of size*size numbers,
+// 1..size*size-1 for tiles and 0 for the empty space; solved means 1, 2, 3, ... with the space last.
+const LEVELS = 40;
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const solvedBoard = size => [...Array(size * size - 1)].map((_, i) => i + 1).concat(0);
+const isSolved = b => b.every((v, i) => v === (i === b.length - 1 ? 0 : i + 1));
+// Tap tile k: if it shares a row or column with the space, that whole stretch slides one step
+// toward the space. Returns the new board and how many tiles moved (each counts as one move).
+function tapTile(b, size, k) {
+  const e = b.indexOf(0), er = Math.floor(e / size), ec = e % size, kr = Math.floor(k / size), kc = k % size;
+  if (k === e || (er !== kr && ec !== kc)) return null;
+  const step = er === kr ? Math.sign(k - e) : Math.sign(k - e) * size;
+  const out = b.slice();
+  let pos = e, moved = 0;
+  while (pos !== k) { out[pos] = out[pos + step]; pos += step; moved++; }
+  out[k] = 0;
+  return { board: out, moved };
+}
+// Episodes: 3×3, then 4×4, then a more shuffled 4×4, then 5×5. Shuffling grows inside each episode.
+const sizeFor = n => (n <= 10 ? 3 : n <= 30 ? 4 : 5);
+const shuffleFor = n => (n <= 10 ? 4 + (n - 1) * 3 : n <= 20 ? 14 + (n - 11) * 4 : n <= 30 ? 50 + (n - 21) * 7 : 40 + (n - 31) * 12);
+// Shuffle by sliding the space around from the solved board (so every level can be solved).
+// Loops in the walk are cut out, so `par` is a route that really works and never longer than the shuffle.
+function levelSpec(n) {
+  const size = sizeFor(n), rnd = mulberry32(n * 7717 + 3);
+  let b = solvedBoard(size);
+  const path = [b.join()], seenAt = new Map([[b.join(), 0]]);
+  let prev = -1;
+  for (let k = 0; k < shuffleFor(n); k++) {
+    const e = b.indexOf(0), r = Math.floor(e / size), c = e % size;
+    const opts = [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]
+      .filter(([y, x]) => y >= 0 && y < size && x >= 0 && x < size).map(([y, x]) => y * size + x).filter(t => t !== prev);
+    const t = opts[Math.floor(rnd() * opts.length)];
+    b = tapTile(b, size, t).board; prev = e;
+    const key = b.join();
+    if (seenAt.has(key)) { path.length = seenAt.get(key) + 1; for (const [kk, v] of seenAt) if (v > seenAt.get(key)) seenAt.delete(kk); }
+    else { seenAt.set(key, path.length); path.push(key); }
+  }
+  if (isSolved(b)) { // a walk can wander back home: nudge it so the level is never pre-solved
+    const e = b.indexOf(0); b = tapTile(b, size, e - 1).board; path.push(b.join());
+  }
+  return { n, size, start: b, par: path.length - 1 };
+}
+// Stars: within the target = 3, within 1.5× = 2, otherwise 1.
+const starsFor = (moves, par) => (moves <= par ? 3 : moves <= Math.ceil(par * 1.5) ? 2 : 1);
+/*END RULES*/
+
+if (location.hash === "#test") {
+  const ok = (c, m) => { if (!c) throw new Error("TEST FAILED: " + m); };
+  let b = [1, 2, 3, 4, 5, 6, 7, 0, 8];
+  let r = tapTile(b, 3, 8);
+  ok(r && isSolved(r.board) && r.moved === 1, "a tile next to the space slides in");
+  r = tapTile([0, 1, 2, 3, 4, 5, 6, 7, 8], 3, 2);
+  ok(r.board.join() === "1,2,0,3,4,5,6,7,8" && r.moved === 2, "a whole row slides toward the space");
+  r = tapTile([1, 2, 3, 4, 5, 6, 0, 7, 8], 3, 0);
+  ok(r.board.join() === "0,2,3,1,5,6,4,7,8" && r.moved === 2, "a whole column slides toward the space");
+  ok(tapTile([1, 2, 3, 4, 0, 5, 6, 7, 8], 3, 0) === null, "a tile not in line with the space does nothing");
+  // Every level: scrambled, solvable (inversion parity), and the target is a real route.
+  const solvable = (b, size) => {
+    const t = b.filter(v => v); let inv = 0;
+    for (let i = 0; i < t.length; i++) for (let j = i + 1; j < t.length; j++) if (t[i] > t[j]) inv++;
+    if (size % 2) return inv % 2 === 0;
+    return (inv + Math.floor(b.indexOf(0) / size)) % 2 === 1;
+  };
+  for (let n = 1; n <= LEVELS; n++) {
+    const s = levelSpec(n);
+    ok(!isSolved(s.start) && solvable(s.start, s.size) && s.par >= 1 && s.par <= shuffleFor(n) + 1, "level " + n);
+  }
+  ok(starsFor(10, 10) === 3 && starsFor(15, 10) === 2 && starsFor(16, 10) === 1, "stars");
+  window.TESTS_PASSED = true;
+}
+
+// ---------- words ----------
+const STR = {
+  en: {
+    title: "Number Slide", mapNote: "Slide the numbers back into order.",
+    chapters: ["Warm-up · 3 × 3", "Four by four · 4 × 4", "All mixed up · 4 × 4", "The big board · 5 × 5"], chapter: n => `Episode ${n}`,
+    level: n => `Level ${n}`, levelCaps: n => `LEVEL ${n}`,
+    levelAria: (n, stars, st) => `Level ${n}` + (st === "done" ? `, ${stars} stars` : st === "locked" ? ", locked" : ""),
+    intro: {
+      1: "Tap a number next to the empty space to slide it there. Put the numbers in order, 1 to 8, with the space last.",
+      2: "Tap a number further along the same row or column to slide several at once.",
+      11: "A bigger board: 1 to 15.",
+      21: "Same size, but much more mixed up.",
+      31: "The biggest board: 1 to 24.",
+    },
+    targetLine: p => `Target for 3 stars: ${p} moves`, start: "Start", back: "Back",
+    moves: n => `${n} moves`, target: p => `Target ${p}`, restart: "↻ Start over",
+    hint: "Tiles are coloured by the row they belong in. A dot means it's in place.",
+    won: "Solved!", solvedIn: (m, p) => `${m} moves · target ${p}`, tryFor3: "Try again for 3 stars?",
+    allDone: "You solved every board!", nextLevel: "Next level", replay: "Play again", levels: "Levels", backToLevels: "Back to levels",
+    leaveQ: "Leave this level?", leaveNote: "This board will be shuffled again next time.", keepPlaying: "Keep playing", leave: "Leave",
+    sound: "Sound", tileAria: (v, ok) => `${v}${ok ? ", in place" : ""}`,
+  },
+  tr: {
+    title: "Sayı Kaydırmaca", mapNote: "Sayıları kaydırarak sıraya diz.",
+    chapters: ["Isınma · 3 × 3", "Dörde dört · 4 × 4", "Karmakarışık · 4 × 4", "Büyük tahta · 5 × 5"], chapter: n => `Bölüm ${n}`,
+    level: n => `Seviye ${n}`, levelCaps: n => `SEVİYE ${n}`,
+    levelAria: (n, stars, st) => `Seviye ${n}` + (st === "done" ? `, ${stars} yıldız` : st === "locked" ? ", kilitli" : ""),
+    intro: {
+      1: "Boşluğun yanındaki bir sayıya dokun, oraya kaysın. Sayıları 1'den 8'e sırala, boşluk en sonda kalsın.",
+      2: "Aynı satır ya da sütunda daha uzaktaki bir sayıya dokunursan birkaç sayı birden kayar.",
+      11: "Daha büyük tahta: 1'den 15'e.",
+      21: "Aynı boyut ama çok daha karışık.",
+      31: "En büyük tahta: 1'den 24'e.",
+    },
+    targetLine: p => `3 yıldız için hedef: ${p} hamle`, start: "Başla", back: "Geri",
+    moves: n => `${n} hamle`, target: p => `Hedef ${p}`, restart: "↻ Baştan",
+    hint: "Taşlar ait oldukları satırın rengindedir. Nokta, taşın yerinde olduğunu gösterir.",
+    won: "Çözdün!", solvedIn: (m, p) => `${m} hamle · hedef ${p}`, tryFor3: "3 yıldız için tekrar dener misin?",
+    allDone: "Bütün tahtaları çözdün!", nextLevel: "Sonraki seviye", replay: "Tekrar oyna", levels: "Seviyeler", backToLevels: "Seviyelere dön",
+    leaveQ: "Seviyeden çıkılsın mı?", leaveNote: "Tahta bir dahaki sefere yeniden karışık başlar.", keepPlaying: "Oynamaya devam", leave: "Çık",
+    sound: "Ses", tileAria: (v, ok) => `${v}${ok ? ", yerinde" : ""}`,
+  },
+};
+// One soft colour per target row, so big boards are easier to read.
+const ROWS = ["#e86a6a", "#e9a85a", "#e9c46a", "#6cc08b", "#5aa9d6"];
+
+// ---------- state ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+let lang = store.get("hub-lang", /^tr\b/i.test(navigator.language || "") ? "tr" : "en");
+if (!STR[lang]) lang = "en";
+const tx = STR[lang];
+let P = store.get("ns-progress", null);
+if (!P || !(P.level >= 1) || typeof P.stars !== "object") P = { level: 1, stars: {} };
+let A = store.get("ns-attempt", null), soundOn = store.get("ns-sound", true);
+let spec = null, busy = false;
+const saveP = () => store.set("ns-progress", P), saveA = () => store.set("ns-attempt", A);
+const specCache = new Map();
+const getSpec = n => { if (!specCache.has(n)) specCache.set(n, levelSpec(n)); return specCache.get(n); };
+
+// ---------- DOM ----------
+const $ = id => document.getElementById(id);
+document.documentElement.lang = lang;
+document.title = tx.title;
+$("title").textContent = tx.title;
+$("mapNote").textContent = tx.mapNote;
+$("toMap").setAttribute("aria-label", tx.backToLevels);
+$("sound").setAttribute("aria-label", tx.sound);
+$("restartLv").textContent = tx.restart;
+$("hint").textContent = tx.hint;
+
+let tileEls = [], tile = 80, gap = 8;
+function buildBoard() {
+  const n = spec.size;
+  gap = n >= 5 ? 6 : 8;
+  // Tiles as big as the screen allows (wide and tall), capped for big tablets.
+  tile = Math.floor(Math.min(120, (Math.min(innerWidth, 700) - 40 - gap * (n - 1)) / n, (innerHeight * 0.55 - gap * (n - 1)) / n));
+  document.documentElement.style.setProperty("--tile", tile + "px");
+  const side = n * tile + (n - 1) * gap;
+  $("board").style.width = $("board").style.height = side + "px";
+  tileEls = [];
+  const kids = [];
+  for (let v = 1; v < n * n; v++) {
+    const b = document.createElement("button");
+    b.className = "tile"; b.textContent = v;
+    b.style.background = ROWS[Math.floor((v - 1) / n) % ROWS.length];
+    b.onclick = () => tapAt(A.board.indexOf(v));
+    tileEls[v] = b; kids.push(b);
+  }
+  $("board").replaceChildren(...kids);
+}
+function drawBoard() {
+  const n = spec.size;
+  A.board.forEach((v, i) => {
+    if (!v) return;
+    const el = tileEls[v], r = Math.floor(i / n), c = i % n, ok = v === i + 1;
+    el.style.transform = `translate(${c * (tile + gap)}px, ${r * (tile + gap)}px)`;
+    el.classList.toggle("ok", ok);
+    el.setAttribute("aria-label", tx.tileAria(v, ok));
+  });
+  $("lvName").textContent = tx.levelCaps(A.n);
+  $("moves").textContent = tx.moves(A.moves);
+  $("target").textContent = tx.target(spec.par);
+  $("target").classList.toggle("over", A.moves > spec.par);
+  $("sound").classList.toggle("off", !soundOn);
+}
+function modal(title, lines, buttons) {
+  $("overTitle").textContent = title;
+  $("overBody").replaceChildren(...lines.map(([text, cls]) => { const p = document.createElement("p"); p.textContent = text; if (cls) p.className = cls; return p; }));
+  $("overBtns").replaceChildren(...buttons.map(([label, fn, quiet]) => {
+    const b = document.createElement("button"); b.textContent = label; if (quiet) b.className = "quiet";
+    b.onclick = () => { $("over").classList.remove("show"); fn(); }; return b;
+  }));
+  $("over").classList.add("show");
+  $("overBtns").firstChild.focus({ preventScroll: true });
+}
+
+// ---------- sound ----------
+let ac;
+const note = i => 261.63 * 2 ** ([0, 2, 4, 7, 9][i % 5] / 12 + Math.floor(Math.min(i, 14) / 5));
+function tone(freqs, dur = 0.1, gap = dur * 0.8) {
+  if (!soundOn) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    ac.resume();
+    freqs.forEach((f, k) => {
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + k * gap;
+      o.type = "triangle"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.16, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.02);
+    });
+  } catch {}
+}
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
+
+// ---------- map ----------
+const starText = s => "★".repeat(s) + "☆".repeat(3 - s);
+function showMap() {
+  A = null; saveA();
+  $("game").hidden = true; $("map").hidden = false;
+  const wrap = $("chapters"); wrap.replaceChildren();
+  for (let c = 0; c < LEVELS / 10; c++) {
+    const sec = document.createElement("div"); sec.className = "chapter";
+    sec.innerHTML = "<h2><small></small></h2>";
+    sec.querySelector("small").textContent = tx.chapter(c + 1);
+    sec.querySelector("h2").append(tx.chapters[c]);
+    const grid = document.createElement("div"); grid.className = "levels";
+    for (let n = c * 10 + 1; n <= c * 10 + 10; n++) {
+      const b = document.createElement("button"), st = P.stars[n] || 0;
+      b.className = "lv" + (n < P.level ? " done" : n === P.level ? " next" : "");
+      b.textContent = n; b.disabled = n > P.level;
+      if (st) { const s = document.createElement("small"); s.textContent = starText(st); b.append(s); }
+      b.setAttribute("aria-label", tx.levelAria(n, st, n < P.level ? "done" : n > P.level ? "locked" : ""));
+      b.onclick = () => levelCard(n);
+      grid.appendChild(b);
+    }
+    sec.appendChild(grid); wrap.appendChild(sec);
+  }
+  const next = wrap.querySelector(".lv.next");
+  if (next) next.scrollIntoView({ block: "center" });
+}
+function levelCard(n) {
+  const s = getSpec(n), lines = [];
+  if (tx.intro[n]) lines.push([tx.intro[n]]);
+  lines.push([tx.targetLine(s.par), "gold"]);
+  modal(tx.level(n), lines, [[tx.start, () => startLevel(n)], [tx.back, () => {}, true]]);
+}
+
+// ---------- a level ----------
+function startLevel(n) {
+  spec = getSpec(n);
+  A = { n, board: spec.start.slice(), moves: 0 };
+  saveA(); openGame();
+}
+function openGame() {
+  spec = getSpec(A.n); busy = false;
+  $("map").hidden = true; $("game").hidden = false;
+  buildBoard(); drawBoard();
+}
+function tapAt(k) {
+  if (busy || !A) return;
+  const r = tapTile(A.board, spec.size, k);
+  if (!r) { tone([150], 0.06); return; }
+  A.board = r.board; A.moves += r.moved;
+  saveA(); drawBoard();
+  tone([note(5 + r.moved)], 0.07); buzz(8);
+  if (isSolved(A.board)) { busy = true; setTimeout(winLevel, 350); }
+}
+function winLevel() {
+  const n = A.n, moves = A.moves, stars = starsFor(moves, spec.par);
+  P.level = Math.max(P.level, n + 1);
+  P.stars[n] = Math.max(P.stars[n] || 0, stars);
+  saveP(); A = null; saveA();
+  tone([note(5), note(7), note(9), note(10), note(12)], 0.45, 0.11); buzz([40, 60, 40]);
+  const lines = [[starText(stars), "stars"], [tx.solvedIn(moves, spec.par), "gold"]];
+  if (stars < 3) lines.push([tx.tryFor3]);
+  if (n === LEVELS) return modal(tx.allDone, lines, [[tx.backToLevels, showMap], [tx.replay, () => startLevel(n), true]]);
+  modal(tx.won, lines, [[tx.nextLevel, () => levelCard(n + 1)], [tx.replay, () => startLevel(n), true], [tx.levels, showMap, true]]);
+}
+
+// ---------- buttons ----------
+$("restartLv").onclick = () => { if (!busy && A && A.moves) startLevel(A.n); };
+$("sound").onclick = () => { soundOn = !soundOn; store.set("ns-sound", soundOn); if (A) drawBoard(); tone([523], 0.1); };
+$("toMap").onclick = () => {
+  if (!A || !A.moves) return showMap();
+  modal(tx.leaveQ, [[tx.leaveNote]], [[tx.keepPlaying, () => {}], [tx.leave, showMap, true]]);
+};
+addEventListener("resize", () => { if (A && !$("game").hidden) { buildBoard(); drawBoard(); } });
+document.addEventListener("contextmenu", e => e.preventDefault());
+
+const resumable = A && A.n >= 1 && A.n <= LEVELS && Array.isArray(A.board) && A.board.length === getSpec(A.n).size ** 2 && !isSolved(A.board);
+if (resumable) openGame(); else { showMap(); if (P.level === 1) levelCard(1); }
+</script>
+</body>
+</html>
