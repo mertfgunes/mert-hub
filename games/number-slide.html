@@ -358,7 +358,7 @@ function tapAt(k) {
   if (busy || !A) return;
   const r = tapTile(A.board, spec.size, k);
   if (!r) { tone([150], 0.06); return; }
-  A.board = r.board; A.moves += r.moved;
+  A.board = r.board; A.moves++; // one tap is one move, even when it slides several tiles
   saveA(); drawBoard();
   tone([note(5 + r.moved)], 0.07); buzz(8);
   if (isSolved(A.board)) { busy = true; setTimeout(winLevel, 350); }
